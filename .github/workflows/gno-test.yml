@@ -12,16 +12,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Clone gnolang/gno (shallow)
-        run: |
-          git clone --depth 1 https://github.com/gnolang/gno.git /tmp/gno
-          cp /tmp/gno/go.mod .gno-root.go.mod
-      - uses: actions/setup-go@v5
+        run: git clone --depth 1 https://github.com/gnolang/gno.git /tmp/gno
+      - uses: actions/setup-go@v6
         with:
-          go-version-file: .gno-root.go.mod
+          go-version: "1.26"
       - name: Build gno CLI from gnolang/gno
-        run: |
-          rm -f .gno-root.go.mod
-          cd /tmp/gno && go install ./gnovm/cmd/gno
+        env:
+          GOTOOLCHAIN: auto
+        run: cd /tmp/gno && go install ./gnovm/cmd/gno
       - name: Stage realms into Gno examples tree for cross-realm import resolution
         run: |
           mkdir -p /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope
