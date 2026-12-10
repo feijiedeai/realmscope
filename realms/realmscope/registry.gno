@@ -92,7 +92,7 @@ func SubmitAudit(
 	latestByPkg.Set(cleanPkg, id)
 
 	var history []uint64
-	if raw, ok := pkgHistory.Get(cleanPkg); ok {
+	if raw := pkgHistory.Get(cleanPkg); raw != nil {
 		if existing, valid := raw.([]uint64); valid {
 			history = existing
 		}
@@ -194,8 +194,8 @@ func DisputeAudit(cur realm, auditID uint64, reason string) int {
 }
 
 func getAuditRecordPtr(id uint64) *AuditRecord {
-	raw, ok := auditsByID.Get(padUint64Key(id))
-	if !ok {
+	raw := auditsByID.Get(padUint64Key(id))
+	if raw == nil {
 		return nil
 	}
 	rec, valid := raw.(*AuditRecord)
@@ -216,8 +216,8 @@ func GetAudit(id uint64) (AuditRecord, bool) {
 
 // GetLatestAuditForPkg returns the most recent audit record for a given realm/package path.
 func GetLatestAuditForPkg(targetPkg string) (AuditRecord, bool) {
-	raw, ok := latestByPkg.Get(strings.TrimSpace(targetPkg))
-	if !ok {
+	raw := latestByPkg.Get(strings.TrimSpace(targetPkg))
+	if raw == nil {
 		return AuditRecord{}, false
 	}
 	id, valid := raw.(uint64)
@@ -232,8 +232,8 @@ func GetAuditHistoryForPkg(targetPkg string, limit int) []AuditRecord {
 	if limit <= 0 || limit > MaxPageSize {
 		limit = 20
 	}
-	raw, ok := pkgHistory.Get(strings.TrimSpace(targetPkg))
-	if !ok {
+	raw := pkgHistory.Get(strings.TrimSpace(targetPkg))
+	if raw == nil {
 		return nil
 	}
 	ids, valid := raw.([]uint64)
