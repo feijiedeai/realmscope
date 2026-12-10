@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/attestmodal.tsx","./src/components/dependencygraphview.tsx","./src/components/onchainbadgecard.tsx","./src/components/sourceinspector.tsx","./src/data/presets.ts"],"version":"5.9.3"}
