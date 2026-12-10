@@ -73,7 +73,23 @@ const TIER_STYLE: Record<BlastTier, string> = {
 };
 
 function formatNodeLabel(label: string): string {
-  return label.length > 21 ? label.slice(0, 19) + "…" : label;
+  const maxLen = 22;
+  if (label.length <= maxLen) return label;
+  const parts = label.split("/").filter(Boolean);
+  if (parts.length >= 3) {
+    const first = parts[0];
+    const last = parts[parts.length - 1];
+    // If trailing segment is a version suffix like v0/v1, include its parent name too
+    const tail =
+      /^v\d+$/.test(last) && parts.length >= 4
+        ? `${parts[parts.length - 2]}/${last}`
+        : last;
+    const candidate = `${first}/…/${tail}`;
+    if (candidate.length <= maxLen) return candidate;
+    const budget = Math.max(6, maxLen - first.length - 4);
+    return `${first}/…/${tail.slice(-budget)}`;
+  }
+  return `${label.slice(0, 10)}…${label.slice(-10)}`;
 }
 
 function getNodeBox(node: GraphNode, isFocused: boolean): { w: number; h: number } {
