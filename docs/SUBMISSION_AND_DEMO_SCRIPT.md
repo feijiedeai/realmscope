@@ -9,6 +9,13 @@
 ### Tagline (One-Liner)
 Cross-realm dependency star-map, Blast Radius engine, 10-rule Gno 0.9 static auditor, MCP server, and composable on-chain SVG security badges for Gno.land Onyx.
 
+### Quick Links
+- **GitHub Repository:** `https://github.com/feijiedeai/realmscope`
+- **Live Web Workbench:** `https://feijiedeai.github.io/realmscope/`
+- **GitHub Actions CI (`gno test` + Workspace):** `https://github.com/feijiedeai/realmscope/actions`
+- **Onyx-1 Registry Realm (Block `#1758694`):** `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/registry`
+- **Onyx-1 Cross-Realm Consumer (Block `#1758695`):** `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/demo_consumer`
+
 ### Problem
 Gno.land's greatest superpower is that human-readable Go source code lives directly on-chain and realms compose natively across `/r/` and `/p/` imports. Yet developers and auditors today inspect realms one file at a time in `gnoweb`. That creates two blind spots:
 1. **No visibility into cross-realm Blast Radius:** You cannot immediately see which shared `/p/` packages or `/r/sys/` realms act as Single Points of Failure (SPOFs) across a call graph.
@@ -38,9 +45,9 @@ Plain-text linters catch local syntax issues, but Gno applications are webs of i
   - Cross-Realm Consumer: `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/demo_consumer` (deployed at block `#1758695`)
 
 ### Verification Steps (For Judges)
-1. **Run Gno unit tests:** `gno test -v ./realms/realmscope` (also automated in `.github/workflows/gno-test.yml`).
-2. **Build & test TypeScript packages + MCP stdio smoke test:** `pnpm install && pnpm run build && pnpm test` (8/8 tests pass in < 1s).
-3. **Inspect Live Onyx Web Workbench:** Open the deployed web URL (or `pnpm dev`), observe live Onyx-1 block sync on `gno.land/r/sys/users`, click SPOF `p/nt/bptree/v0` to inspect Blast Radius, switch to `Vulnerable Vault` to test `RS-001` line jump, and open `Publish Audit On-Chain` to verify Adena/GnoConnect `txlink` targeting `https://onyx.testnets.gno.land`.
+1. **Run Gno unit tests:** `gno test -v ./realms/realmscope` & `./realms/demo_consumer` (automated in `https://github.com/feijiedeai/realmscope/actions`).
+2. **Build & test TypeScript packages + MCP stdio smoke test:** `pnpm install && pnpm run build && pnpm test` (9/9 tests pass in < 1s: 8 analyzer + 1 MCP stdio smoke test).
+3. **Inspect Live Onyx Web Workbench:** Open `https://feijiedeai.github.io/realmscope/` (or `pnpm dev`), observe live Onyx-1 block sync on `gno.land/r/sys/users`, click SPOF `p/nt/bptree/v0` to inspect Blast Radius, switch to `Vulnerable Vault` to test `RS-001` line jump, inspect `demo_consumer` cross-realm star-map (`100/100 Grade A`), and open `Publish Audit On-Chain` to verify Adena/GnoConnect `txlink` targeting `https://onyx.testnets.gno.land`.
 
 ### Post-Hackathon Roadmap (Builder Retention Alignment)
 - Expand Gno AST analyzer from 10 to 25+ rules (GRC20/GRC721 invariant checks, cross-realm reentrancy graphs, gas estimation profiles).

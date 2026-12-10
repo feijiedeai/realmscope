@@ -8,8 +8,9 @@
 | **Onyx gnoweb Host** | `https://onyx.testnets.gno.land` (verified HTTP 200) |
 | **On-Chain Registry Realm** | [`gno.land/r/nym-realmscope001/realmscope/registry`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/registry) (Tx `#1758694`) |
 | **Live Cross-Realm Consumer** | [`gno.land/r/nym-realmscope001/realmscope/demo_consumer`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/demo_consumer) (Tx `#1758695` · Circuit Breaker + Shields) |
-| **Live Web Workbench** | Ready for 1-click Vercel deploy (`vercel.json` + `VITE_REGISTRY_PKG_PATH`) |
-| **CI Verification** | `.github/workflows/gno-test.yml` (`gno test` + `tsc` + analyzer tests + MCP stdio smoke test) |
+| **Live Web Workbench** | [`https://feijiedeai.github.io/realmscope/`](https://feijiedeai.github.io/realmscope/) (GitHub Pages · also Vercel-ready via `vercel.json`) |
+| **Source Repository** | [`https://github.com/feijiedeai/realmscope`](https://github.com/feijiedeai/realmscope) |
+| **CI Verification** | [`.github/workflows/gno-test.yml`](https://github.com/feijiedeai/realmscope/actions) (`gno test` on `registry` + `demo_consumer`, `tsc`, analyzer tests & MCP stdio smoke test) |
 
 ---
 
@@ -135,7 +136,7 @@ pnpm test
 ```
 
 Expected output:
-- `@realmscope/analyzer`: **7/7 tests passing** (including lexical import comment/backtick isolation, Blast Radius BFS + ghost-node rejection, `RULE_CATALOG` consistency, and **100/100 Grade A dogfood scan of `realms/realmscope/`**).
+- `@realmscope/analyzer`: **8/8 tests passing** (including lexical import comment/backtick isolation, Blast Radius BFS + ghost-node rejection, `RULE_CATALOG` consistency, and **100/100 Grade A dogfood scans of both `realms/realmscope/` and `realms/demo_consumer/`**).
 - `@realmscope/mcp-server`: **1/1 stdio smoke test passing** (spawns `node dist/index.js`, completes MCP handshake, verifies all 5 tools via `tools/list`, validates `compute_blast_radius` on both valid and ghost nodes).
 
 ### 2. Run On-Chain Realm Unit Tests (`gno test`)
