@@ -9,12 +9,9 @@ import (
 
 func assertPanics(t *testing.T, label string, fn func()) {
 	t.Helper()
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatalf("expected panic for %s, but did not panic", label)
-		}
-	}()
-	fn()
+	if r := revive(fn); r == nil {
+		t.Fatalf("expected abort/panic for %s, but did not abort", label)
+	}
 }
 
 func TestCrossRealmCircuitBreakerAndRender(cur realm, t *testing.T) {

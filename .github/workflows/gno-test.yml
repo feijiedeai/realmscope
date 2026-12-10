@@ -27,9 +27,9 @@ jobs:
           cp -r ./realms/demo_consumer /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/demo_consumer
       - name: Run gno test on registry & demo_consumer
         run: |
-          gno test -v -root-dir /tmp/gno \
-            /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/registry \
-            /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/demo_consumer
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          cd /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope
+          gno test -v -root-dir /tmp/gno ./registry ./demo_consumer
 
   node-build-and-test:
     name: Workspace Build, Analyzer Tests & MCP Smoke Test
