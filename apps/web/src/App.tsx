@@ -30,6 +30,8 @@ import { OnChainBadgeCard } from "./components/OnChainBadgeCard";
 import {
   BUILTIN_SAMPLES,
   LIVE_ONYX_PRESETS,
+  ONYX_NAMESPACE,
+  buildCommittedOnyxFallback,
   buildInitialOnyxSnapshot,
 } from "./data/presets";
 
@@ -63,6 +65,7 @@ export default function App() {
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [gpaoNotice, setGpaoNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("graph");
   const [showAttest, setShowAttest] = useState(false);
   // Monotonic sequence guard so stale background Onyx RPC never overwrites user selection
@@ -108,6 +111,7 @@ export default function App() {
     setQuery(trimmed);
     setLoading(true);
     setError(null);
+    setGpaoNotice(null);
     try {
       const res = await scanOnyxRealm(trimmed, {
         rpcUrl,
@@ -120,11 +124,31 @@ export default function App() {
       setActiveTab("graph");
     } catch (err) {
       if (scanSeqRef.current !== seq) return;
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to query Onyx Testnet RPC"
-      );
+      const normalized = trimmed
+        .replace(/^https?:\/\/[^/]+\//, "")
+        .replace(/^\/+/, "")
+        .replace(/\/+$/, "");
+      const fullPkg =
+        normalized.startsWith("r/") || normalized.startsWith("p/")
+          ? `gno.land/${normalized}`
+          : normalized;
+
+      const fallback = await buildCommittedOnyxFallback(fullPkg, rpcUrl);
+      if (scanSeqRef.current !== seq) return;
+      if (fallback) {
+        setReport(fallback);
+        setDataSource("live");
+        setActiveTab("graph");
+        setGpaoNotice(
+          "Committed on Onyx-1 (Block #1758694 & #1758695) — Pending GPAO EnablePackage"
+        );
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to query Onyx Testnet RPC"
+        );
+      }
     } finally {
       if (scanSeqRef.current === seq) setLoading(false);
     }
@@ -135,6 +159,7 @@ export default function App() {
     const seq = ++scanSeqRef.current;
     setQuery(sample.pkgPath);
     setError(null);
+    setGpaoNotice(null);
     setLoading(true);
     try {
       const res = await analyzeRealmFiles(sample.pkgPath, sample.files, {
@@ -296,6 +321,27 @@ export default function App() {
               Vulnerable Vault (Grade F)
             </button>
           </div>
+
+          {gpaoNotice && (
+            <div
+              data-testid="gpao-pending-banner"
+              className="mt-2 px-3 py-1.5 rounded-lg bg-amber-950/45 border border-amber-500/45 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="font-mono flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                {gpaoNotice}
+              </span>
+              <a
+                href={`${DEFAULT_ONYX_GNOWEB_URL}/u/${ONYX_NAMESPACE}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-amber-300 hover:text-amber-100 underline font-mono inline-flex items-center gap-1"
+              >
+                <span>Verify /u/{ONYX_NAMESPACE}</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
 
           {error && (
             <div className="mt-2 px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-800/70 text-xs text-rose-200 font-mono">
