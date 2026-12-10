@@ -1,0 +1,47 @@
+name: RealmScope CI (Gno Test + Analyzer + MCP + Web Build)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gno-test:
+    name: Gno Realm Unit Tests (registry + demo_consumer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone gnolang/gno (shallow)
+        run: git clone --depth 1 https://github.com/gnolang/gno.git /tmp/gno
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: /tmp/gno/gnovm/go.mod
+      - name: Build gno CLI from gnolang/gno
+        run: cd /tmp/gno/gnovm && go install ./cmd/gno
+      - name: Stage realms into Gno examples tree for cross-realm import resolution
+        run: |
+          mkdir -p /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope
+          cp -r ./realms/realmscope /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/registry
+          cp -r ./realms/demo_consumer /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/demo_consumer
+      - name: Run gno test on registry & demo_consumer
+        run: |
+          gno test -v -root-dir /tmp/gno \
+            /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/registry \
+            /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/demo_consumer
+
+  node-build-and-test:
+    name: Workspace Build, Analyzer Tests & MCP Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm run build
+      - run: pnpm run test:analyzer
+      - run: pnpm run test:mcp

@@ -1,0 +1,286 @@
+import { useState } from "react";
+import {
+  DEFAULT_ONYX_GNOWEB_URL,
+  buildAuditTxLink,
+  type AuditGrade,
+  type AuditReport,
+  type BlastTier,
+} from "@realmscope/analyzer";
+
+const GRADE_TEXT: Record<AuditGrade, string> = {
+  A: "text-emerald-300",
+  B: "text-sky-300",
+  C: "text-amber-300",
+  D: "text-orange-300",
+  F: "text-rose-400",
+};
+
+const BLAST_TEXT: Record<BlastTier, string> = {
+  LOW: "text-emerald-300",
+  MEDIUM: "text-amber-300",
+  HIGH: "text-orange-300",
+  CRITICAL: "text-rose-400",
+};
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  ShieldCheck,
+  Terminal,
+  Wallet,
+  X,
+} from "lucide-react";
+
+declare global {
+  interface Window {
+    adena?: {
+      AddEstablish: (name: string) => Promise<unknown>;
+      DoContract: (req: unknown) => Promise<{
+        status?: string;
+        message?: string;
+        data?: { hash?: string };
+      }>;
+    };
+  }
+}
+
+interface Props {
+  report: AuditReport;
+  registryPkgPath: string;
+  onChangeRegistryPkgPath: (path: string) => void;
+  onClose: () => void;
+}
+
+export function AttestModal({
+  report,
+  registryPkgPath,
+  onChangeRegistryPkgPath,
+  onClose,
+}: Props) {
+  const [copied, setCopied] = useState(false);
+  const [adenaStatus, setAdenaStatus] = useState<string | null>(null);
+  const [signing, setSigning] = useState(false);
+
+  const highCount = report.summary.counts.high + report.summary.counts.critical;
+  const medCount = report.summary.counts.medium;
+  const depCount = report.blastSummary.totalDependencies;
+  const blastScore = report.blastSummary.rootBlastScore;
+  const shortHash = report.summary.sourceHash.slice(0, 16);
+  const summaryText = `Grade ${report.summary.grade} (${report.summary.score}/100) · Blast ${report.blastSummary.rootBlastTier} (${blastScore}%)`;
+
+  const effectiveRegistry =
+    registryPkgPath.trim() || "gno.land/r/nym-realmscope001/realmscope/registry";
+
+  const txlink = buildAuditTxLink({
+    registryPkgPath: effectiveRegistry,
+    targetPkgPath: report.pkgPath,
+    sourceHash: shortHash,
+    score: report.summary.score,
+    highCount,
+    mediumCount: medCount,
+    depCount,
+    blastScore,
+    summary: summaryText,
+  });
+
+  const gnowebTxUrl = `${DEFAULT_ONYX_GNOWEB_URL}${txlink}`;
+
+  const gnokeyCmd = `gnokey maketx call <YOUR_KEY_NAME> \\
+  --pkgpath "${effectiveRegistry}" \\
+  --func "SubmitAudit" \\
+  --args "${report.pkgPath}" \\
+  --args "${shortHash}" \\
+  --args "${report.summary.score}" \\
+  --args "${highCount}" \\
+  --args "${medCount}" \\
+  --args "${depCount}" \\
+  --args "${blastScore}" \\
+  --args "${summaryText}" \\
+  --gas-fee 1000000ugnot --gas-wanted 2000000 \\
+  --chainid onyx-1 --remote "${report.rpcUrl}" --broadcast`;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(gnokeyCmd);
+    } catch {
+      // ignore in headless
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleAdenaSign = async () => {
+    if (!window.adena) {
+      setAdenaStatus(
+        "Adena Wallet extension not detected. Install Adena or use the GnoConnect TxLink / gnokey CLI command below."
+      );
+      return;
+    }
+    try {
+      setSigning(true);
+      setAdenaStatus("Requesting Adena Wallet connection...");
+      await window.adena.AddEstablish("RealmScope");
+      const res = await window.adena.DoContract({
+        messages: [
+          {
+            type: "/vm.m_call",
+            value: {
+              caller: "",
+              send: "",
+              pkg_path: effectiveRegistry,
+              func: "SubmitAudit",
+              args: [
+                report.pkgPath,
+                shortHash,
+                String(report.summary.score),
+                String(highCount),
+                String(medCount),
+                String(depCount),
+                String(blastScore),
+                summaryText,
+              ],
+            },
+          },
+        ],
+        gasFee: 1000000,
+        gasWanted: 2000000,
+        memo: "RealmScope On-Chain Audit Attestation",
+      });
+      if (res?.data?.hash) {
+        setAdenaStatus(`Broadcasted! Tx Hash: ${res.data.hash}`);
+      } else {
+        setAdenaStatus(res?.message || "Transaction submitted to Adena.");
+      }
+    } catch (err) {
+      setAdenaStatus(
+        err instanceof Error ? err.message : "Adena signing cancelled."
+      );
+    } finally {
+      setSigning(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="w-full max-w-2xl rounded-2xl border border-slate-700/80 bg-[#0B0F19] shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-white">
+              Publish Verifiable Audit &amp; Blast-Radius Attestation to Onyx
+            </h2>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close modal"
+            className="text-slate-400 hover:text-white p-1 rounded cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* Editable Target Registry Realm Path (Stage 4 live deployment ready) */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-slate-400">
+              Target Registry Realm Path (Onyx-1)
+            </label>
+            <input
+              type="text"
+              value={registryPkgPath}
+              onChange={(e) => onChangeRegistryPkgPath(e.target.value)}
+              placeholder="gno.land/r/<namespace>/realmscope/registry"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500/70 focus:outline-none text-xs font-mono text-emerald-200"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
+              <div className="text-slate-500">Grade / Score</div>
+              <div
+                data-testid="modal-grade-score"
+                className={`font-mono font-bold mt-0.5 ${GRADE_TEXT[report.summary.grade]}`}
+              >
+                {report.summary.grade} ({report.summary.score}/100)
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
+              <div className="text-slate-500">Blast Radius</div>
+              <div
+                data-testid="modal-blast-tier"
+                className={`font-mono font-bold mt-0.5 ${BLAST_TEXT[report.blastSummary.rootBlastTier]}`}
+              >
+                {report.blastSummary.rootBlastTier} ({blastScore}%)
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
+              <div className="text-slate-500">Source Hash</div>
+              <div className="font-mono text-slate-200 mt-0.5">{shortHash}</div>
+            </div>
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
+              <div className="text-slate-500">Deps / Findings</div>
+              <div className="font-mono text-amber-300 mt-0.5">
+                {depCount} deps · {highCount}H/{medCount}M
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              onClick={handleAdenaSign}
+              disabled={signing}
+              className="flex-1 min-w-[200px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              <Wallet className="w-4 h-4" />
+              <span>
+                {signing ? "Signing in Adena..." : "Sign & Submit via Adena Wallet"}
+              </span>
+            </button>
+            <a
+              href={gnowebTxUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition"
+            >
+              <span>Open Onyx gnoweb TxLink</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          {adenaStatus && (
+            <div className="text-xs px-3 py-2 rounded-lg bg-sky-950/50 border border-sky-800/60 text-sky-200 font-mono">
+              {adenaStatus}
+            </div>
+          )}
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+                <Terminal className="w-3.5 h-3.5" />
+                Or broadcast with gnokey CLI
+              </span>
+              <button
+                onClick={handleCopy}
+                className="flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
+              >
+                {copied ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copied ? "Copied!" : "Copy command"}
+              </button>
+            </div>
+            <pre className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300 overflow-x-auto leading-relaxed">
+              {gnokeyCmd}
+            </pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

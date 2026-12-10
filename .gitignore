@@ -1,0 +1,23 @@
+# Local portable toolchain, staging & video artifacts
+.tools/
+.deploy-stage/
+artifacts/
+node_modules/
+dist/
+build/
+.vite/
+*.log
+
+# Never commit keys, mnemonics, or local env files
+.env
+.env.*
+*.key
+*.pem
+*.mnemonic
+gnokey-home/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

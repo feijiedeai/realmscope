@@ -1,0 +1,14 @@
+{
+  "name": "realmscope",
+  "version": "1.0.0",
+  "private": true,
+  "description": "On-chain Gno.land Realm dependency graph, static security auditor, MCP server, and verifiable audit registry for Onyx Testnet.",
+  "scripts": {
+    "dev": "pnpm --filter @realmscope/web dev",
+    "build": "pnpm --filter @realmscope/analyzer build && pnpm --filter @realmscope/mcp-server build && pnpm --filter @realmscope/web build",
+    "test:analyzer": "pnpm --filter @realmscope/analyzer test",
+    "test:mcp": "pnpm --filter @realmscope/mcp-server test",
+    "test": "pnpm run test:analyzer && pnpm run test:mcp",
+    "mcp": "pnpm --filter @realmscope/mcp-server start"
+  }
+}
