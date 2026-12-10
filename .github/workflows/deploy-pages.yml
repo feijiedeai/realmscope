@@ -36,6 +36,8 @@ jobs:
           VITE_REGISTRY_PKG_PATH: gno.land/r/nym-realmscope001/realmscope/registry
         run: pnpm --filter @realmscope/web exec vite build --base=./
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist
