@@ -136,7 +136,7 @@ func TestEndorseAndDisputeConsensus(cur realm, t *testing.T) {
 	resetStateForTest()
 	alice := testing.NewUserRealm(address("g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"))
 	bob := testing.NewUserRealm(address("g1us8428u2a5satrlxzagqqa5m6vmuze025anjlj"))
-	carol := testing.NewUserRealm(address("g125em6lhxaa6znwumh64nftvcx6224n56k47q8n"))
+	carol := testing.NewUserRealm(address("g1ajqkeys2r6xk2xjhycdla2a5chhkjymjlr37ss"))
 
 	testing.SetRealm(alice)
 	id := SubmitAudit(cross(cur), "gno.land/r/demo/vault", "1234567890abcdef", 88, 0, 2, 5, 40, "Minor pagination warning")
