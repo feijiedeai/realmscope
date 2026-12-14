@@ -186,7 +186,7 @@ test("dogfood-scan of realms/realmscope achieves 100/100 Grade A with 0 findings
     };
   });
 
-  const report = await analyzeRealmFiles("gno.land/r/nym-realmscope001/realmscope/registry", files);
+  const report = await analyzeRealmFiles("gno.land/r/nym-realmscope001/realmscope/v2/registry", files);
   assert.equal(
     report.findings.length,
     0,
@@ -196,7 +196,7 @@ test("dogfood-scan of realms/realmscope achieves 100/100 Grade A with 0 findings
   assert.equal(report.summary.grade, "A");
   // Verify badge.gno's RenderBadgeEmbedSnippet string does NOT cause a false self-import edge!
   assert.equal(
-    report.graph.edges.some((e) => e.target === "gno.land/r/nym-realmscope001/realmscope/registry"),
+    report.graph.edges.some((e) => e.target === "gno.land/r/nym-realmscope001/realmscope/v2/registry"),
     false,
     "RenderBadgeEmbedSnippet string must not pollute dependency graph with self-import"
   );
@@ -219,7 +219,7 @@ test("dogfood-scan of realms/demo_consumer achieves 100/100 Grade A with cross-r
     };
   });
 
-  const report = await analyzeRealmFiles("gno.land/r/nym-realmscope001/realmscope/demo_consumer", files);
+  const report = await analyzeRealmFiles("gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer", files);
   assert.equal(
     report.findings.length,
     0,
@@ -230,8 +230,8 @@ test("dogfood-scan of realms/demo_consumer achieves 100/100 Grade A with cross-r
   assert.ok(
     report.graph.edges.some(
       (e) =>
-        e.source === "gno.land/r/nym-realmscope001/realmscope/demo_consumer" &&
-        e.target === "gno.land/r/nym-realmscope001/realmscope/registry"
+        e.source === "gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer" &&
+        e.target === "gno.land/r/nym-realmscope001/realmscope/v2/registry"
     ),
     "demo_consumer must have a real cross-realm dependency edge to registry"
   );

@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
-  DEFAULT_ONYX_GNOWEB_URL,
+  DEFAULT_MAINNET_RPC,
   DEFAULT_ONYX_RPC,
   analyzeNodeImpactStrict,
   buildAuditTxLink,
@@ -11,9 +11,17 @@ import {
   fetchRealmFile,
   fetchRealmSource,
   normalizePkgPath,
+  resolveNetworkConfig,
   scanOnyxRealm,
   type DependencyGraph,
 } from "@realmscope/analyzer";
+
+const networkSchema = z
+  .enum(["onyx-1", "gnoland-1"])
+  .optional()
+  .describe(
+    `Target Gno network: "onyx-1" (${DEFAULT_ONYX_RPC}) or "gnoland-1" (${DEFAULT_MAINNET_RPC})`
+  );
 
 function toMermaid(graph: DependencyGraph): string {
   const lines = ["graph LR"];
@@ -46,17 +54,18 @@ const server = new McpServer({
 
 server.tool(
   "scan_onyx_realm",
-  "Fetch live Gno source code from the Onyx Testnet (onyx-1), run all 10 Gno-native security rules, compute a deterministic audit score, SHA-256 fingerprint, dependency graph, and Blast Radius summary.",
+  "Fetch live Gno source code from Onyx Testnet (onyx-1) or Gno Mainnet (gnoland-1), run all 10 Gno-native security rules, compute a deterministic audit score, SHA-256 fingerprint, dependency graph, and Blast Radius summary.",
   {
     pkgPath: z
       .string()
       .describe(
         "Gno realm or package path, e.g. gno.land/r/sys/users or r/sys/users"
       ),
+    network: networkSchema,
     rpcUrl: z
       .string()
       .optional()
-      .describe(`Onyx RPC URL (default: ${DEFAULT_ONYX_RPC})`),
+      .describe(`Custom RPC URL (defaults to network RPC, e.g. ${DEFAULT_ONYX_RPC})`),
     maxDepth: z
       .number()
       .int()
@@ -65,9 +74,11 @@ server.tool(
       .optional()
       .describe("Dependency graph expansion depth (1-3, default 2)"),
   },
-  async ({ pkgPath, rpcUrl, maxDepth }) => {
+  async ({ pkgPath, network, rpcUrl, maxDepth }) => {
+    const net = resolveNetworkConfig(network, rpcUrl);
     const report = await scanOnyxRealm(pkgPath, {
-      rpcUrl: rpcUrl || DEFAULT_ONYX_RPC,
+      network: net.id,
+      rpcUrl: net.rpcUrl,
       expandRemoteGraph: true,
       maxDepth: maxDepth ?? 2,
     });
@@ -100,23 +111,26 @@ server.tool(
 
 server.tool(
   "compute_blast_radius",
-  "Traverse the multi-hop Onyx dependency graph of a root realm and compute the exact Upstream Dependencies and Downstream Blast Radius (impacted realms/packages, blast score, tier, and single-point-of-failure ranking) for any selected node.",
+  "Traverse the multi-hop Gno dependency graph (Onyx or Mainnet) of a root realm and compute the exact Upstream Dependencies and Downstream Blast Radius (impacted realms/packages, blast score, tier, and single-point-of-failure ranking) for any selected node.",
   {
     rootPkgPath: z
       .string()
-      .describe("Root Gno realm path to expand from on Onyx Testnet"),
+      .describe("Root Gno realm path to expand from on Onyx Testnet or Gno Mainnet"),
     focusNodePath: z
       .string()
       .optional()
       .describe(
         "Optional dependency node inside the graph to inspect Blast Radius for (defaults to rootPkgPath)"
       ),
+    network: networkSchema,
     rpcUrl: z.string().optional(),
     maxDepth: z.number().int().min(1).max(3).optional(),
   },
-  async ({ rootPkgPath, focusNodePath, rpcUrl, maxDepth }) => {
+  async ({ rootPkgPath, focusNodePath, network, rpcUrl, maxDepth }) => {
+    const net = resolveNetworkConfig(network, rpcUrl);
     const report = await scanOnyxRealm(rootPkgPath, {
-      rpcUrl: rpcUrl || DEFAULT_ONYX_RPC,
+      network: net.id,
+      rpcUrl: net.rpcUrl,
       expandRemoteGraph: true,
       maxDepth: maxDepth ?? 2,
     });
@@ -168,15 +182,18 @@ server.tool(
 
 server.tool(
   "build_dependency_graph",
-  "Build a multi-hop on-chain import dependency graph for any Gno.land Onyx Realm or Package and return both JSON and Mermaid diagram syntax.",
+  "Build a multi-hop on-chain import dependency graph for any Gno.land Realm or Package (Onyx or Mainnet) and return both JSON and Mermaid diagram syntax.",
   {
     pkgPath: z.string().describe("Target Gno realm or package path"),
+    network: networkSchema,
     rpcUrl: z.string().optional(),
     maxDepth: z.number().int().min(1).max(3).optional(),
   },
-  async ({ pkgPath, rpcUrl, maxDepth }) => {
+  async ({ pkgPath, network, rpcUrl, maxDepth }) => {
+    const net = resolveNetworkConfig(network, rpcUrl);
     const report = await scanOnyxRealm(pkgPath, {
-      rpcUrl: rpcUrl || DEFAULT_ONYX_RPC,
+      network: net.id,
+      rpcUrl: net.rpcUrl,
       expandRemoteGraph: true,
       maxDepth: maxDepth ?? 2,
     });
@@ -204,7 +221,7 @@ server.tool(
 
 server.tool(
   "inspect_onyx_file",
-  "Read a specific .gno or gnomod.toml file directly from the Gno.land Onyx Testnet via vm/qfile.",
+  "Read a specific .gno or gnomod.toml file directly from Onyx Testnet (onyx-1) or Gno Mainnet (gnoland-1) via vm/qfile.",
   {
     pkgPath: z.string().describe("Package path, e.g. gno.land/r/sys/users"),
     fileName: z
@@ -213,10 +230,11 @@ server.tool(
       .describe(
         "Optional file name (e.g. render.gno). If omitted, lists all files in the package."
       ),
+    network: networkSchema,
     rpcUrl: z.string().optional(),
   },
-  async ({ pkgPath, fileName, rpcUrl }) => {
-    const rpc = rpcUrl || DEFAULT_ONYX_RPC;
+  async ({ pkgPath, fileName, network, rpcUrl }) => {
+    const rpc = resolveNetworkConfig(network, rpcUrl).rpcUrl;
     if (!fileName) {
       const fetched = await fetchRealmSource(pkgPath, rpc);
       return {
@@ -253,20 +271,27 @@ server.tool(
 
 server.tool(
   "prepare_audit_txlink",
-  "Scan a realm on Onyx and generate a ready-to-sign GnoConnect txlink & gnokey command to submit the audit + Blast Radius attestation to the on-chain RealmScope Registry.",
+  "Scan a realm on Onyx or Gno Mainnet and generate a ready-to-sign GnoConnect txlink & gnokey command to submit the audit + Blast Radius attestation to the on-chain RealmScope Registry.",
   {
     targetPkgPath: z.string().describe("Realm being audited"),
     registryPkgPath: z
       .string()
-      .default("gno.land/r/realmscope/registry")
-      .describe("Deployed RealmScope registry path on Onyx"),
+      .optional()
+      .describe("Deployed RealmScope registry path (defaults to active network v2/registry)"),
+    network: networkSchema,
     rpcUrl: z.string().optional(),
   },
-  async ({ targetPkgPath, registryPkgPath, rpcUrl }) => {
-    const rpc = rpcUrl || DEFAULT_ONYX_RPC;
+  async ({ targetPkgPath, registryPkgPath, network, rpcUrl }) => {
+    const net = resolveNetworkConfig(network, rpcUrl);
+    const effectiveRegistry = registryPkgPath || net.defaultRegistryPkgPath;
     const [status, report] = await Promise.all([
-      fetchOnyxStatus(rpc).catch(() => null),
-      scanOnyxRealm(targetPkgPath, { rpcUrl: rpc, expandRemoteGraph: true, maxDepth: 2 }),
+      fetchOnyxStatus(net.rpcUrl).catch(() => null),
+      scanOnyxRealm(targetPkgPath, {
+        network: net.id,
+        rpcUrl: net.rpcUrl,
+        expandRemoteGraph: true,
+        maxDepth: 2,
+      }),
     ]);
 
     const highCount = report.summary.counts.high + report.summary.counts.critical;
@@ -276,7 +301,7 @@ server.tool(
     const summaryText = `Grade ${report.summary.grade} (${report.summary.score}/100) · Blast ${report.blastSummary.rootBlastTier} (${blastScore}%)`;
 
     const txlink = buildAuditTxLink({
-      registryPkgPath,
+      registryPkgPath: effectiveRegistry,
       targetPkgPath: report.pkgPath,
       sourceHash: report.summary.sourceHash,
       score: report.summary.score,
@@ -287,9 +312,10 @@ server.tool(
       summary: summaryText,
     });
 
+    const chainId = status?.network ?? net.id;
     const gnokeyCmd = [
       `gnokey maketx call <YOUR_KEY_NAME>`,
-      `--pkgpath "${registryPkgPath}"`,
+      `--pkgpath "${effectiveRegistry}"`,
       `--func "SubmitAudit"`,
       `--args "${report.pkgPath}"`,
       `--args "${report.summary.sourceHash.slice(0, 16)}"`,
@@ -299,8 +325,8 @@ server.tool(
       `--args "${depCount}"`,
       `--args "${blastScore}"`,
       `--args "${summaryText}"`,
-      `--gas-fee 1000000ugnot --gas-wanted 2000000`,
-      `--chainid onyx-1 --remote "${rpc}" --broadcast`,
+      `--gas-fee 200000ugnot --gas-wanted 200000000`,
+      `--chainid ${chainId} --remote "${net.rpcUrl}" --broadcast`,
     ].join(" \\\n  ");
 
     return {
@@ -309,9 +335,10 @@ server.tool(
           type: "text",
           text: JSON.stringify(
             {
-              network: status?.network ?? "onyx-1",
+              network: chainId,
               latestBlockHeight: status?.latestBlockHeight ?? "unknown",
               targetPkgPath: report.pkgPath,
+              registryPkgPath: effectiveRegistry,
               grade: report.summary.grade,
               score: report.summary.score,
               blastTier: report.blastSummary.rootBlastTier,
@@ -319,7 +346,7 @@ server.tool(
               depCount,
               sourceHash: report.summary.sourceHash.slice(0, 16),
               txlink,
-              gnowebTxUrl: `${DEFAULT_ONYX_GNOWEB_URL}${txlink}`,
+              gnowebTxUrl: `${net.gnowebUrl}${txlink}`,
               gnokeyCommand: gnokeyCmd,
             },
             null,

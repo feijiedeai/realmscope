@@ -4,13 +4,14 @@
 
 | Surface | Endpoint / Path |
 | :--- | :--- |
-| **Target Network** | Gno.land Onyx Testnet (`onyx-1`) · `https://rpc.onyx.testnets.gno.land` |
-| **Onyx gnoweb Host** | `https://onyx.testnets.gno.land` (verified HTTP 200) |
-| **On-Chain Registry Realm** | [`gno.land/r/nym-realmscope001/realmscope/registry`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/registry) (Tx `#1758694`) |
-| **Live Cross-Realm Consumer** | [`gno.land/r/nym-realmscope001/realmscope/demo_consumer`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/demo_consumer) (Tx `#1758695` · Circuit Breaker + Shields) |
-| **Live Web Workbench** | [`https://feijiedeai.github.io/realmscope/`](https://feijiedeai.github.io/realmscope/) (GitHub Pages · also Vercel-ready via `vercel.json`) |
+| **Target Networks** | **Onyx Testnet (`onyx-1`)** `https://rpc.onyx.testnets.gno.land` · **Gno Mainnet (`gnoland-1`)** `https://rpc.gno.land` (1-click switcher) |
+| **Onyx gnoweb Host** | `https://onyx.testnets.gno.land` · Mainnet: `https://gno.land` |
+| **Live Onyx v2 Registry (GPAS `passed`)** | [`gno.land/r/nym-realmscope001/realmscope/v2/registry`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/registry) (Block `#1855428` · HTTP 200 · 5 live audits) |
+| **Live Cross-Realm Consumer (GPAS `passed`)** | [`gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer) (Block `#1855452` · Circuit Breaker executed at `#1855506`) |
+| **Live Web Workbench** | [`https://feijiedeai.github.io/realmscope/`](https://feijiedeai.github.io/realmscope/) (Dual-Network Onyx + Mainnet · GitHub Pages & `vercel.json`) |
+| **Demo Video (148s HD)** | [`https://feijiedeai.github.io/realmscope/realmscope-demo.mp4`](https://feijiedeai.github.io/realmscope/realmscope-demo.mp4) |
 | **Source Repository** | [`https://github.com/feijiedeai/realmscope`](https://github.com/feijiedeai/realmscope) |
-| **CI Verification** | [`.github/workflows/gno-test.yml`](https://github.com/feijiedeai/realmscope/actions) (`gno test` on `registry` + `demo_consumer`, `tsc`, analyzer tests & MCP stdio smoke test) |
+| **CI Verification** | [`.github/workflows/gno-test.yml`](https://github.com/feijiedeai/realmscope/actions) (`gno test` on `v2/registry` + `v2/demo_consumer`, `tsc`, analyzer tests & MCP stdio smoke test) |
 
 ---
 
@@ -28,7 +29,7 @@ RealmScope turns raw Onyx ABCI queries (`vm/qfile`, `vm/qrender`) into:
 
 ## Screenshots (Captured from Live Onyx-1 Production Build)
 
-### 1. Cross-Realm Dependency Star-Map & SPOF Blast Radius (`Live Onyx RPC #1758144`)
+### 1. Cross-Realm Dependency Star-Map & SPOF Blast Radius (`Live Onyx-1 + Mainnet gnoland-1 Dual-Network`)
 ![RealmScope Hero Star-Map and Blast Radius Inspector](./docs/screenshots/hero-blast-radius.png)
 
 ### 2. Line-by-Line Gno 0.9 Static Security Audit & Inline Fix Guidance
@@ -105,14 +106,14 @@ Any Gno realm on Onyx can display a live, tamper-proof security & blast-radius s
 ```go
 package demo_consumer
 
-import "gno.land/r/nym-realmscope001/realmscope/registry"
+import "gno.land/r/nym-realmscope001/realmscope/v2/registry"
 
 func Render(path string) string {
-	return registry.RenderBadgeCard("gno.land/r/nym-realmscope001/realmscope/demo_consumer") + "\n\n# My Realm"
+	return registry.RenderBadgeCard("gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer") + "\n\n# My Realm"
 }
 ```
 
-See our live cross-realm consumer contract in [`realms/demo_consumer/consumer.gno`](./realms/demo_consumer/consumer.gno), which imports `gno.land/r/nym-realmscope001/realmscope/registry` on-chain to enforce `VerifyDependencyGuard` / `ExecuteGuardedAction` security circuit breakers and render real-time shields (`RenderBadgeCard` for native `gnoweb` + `RenderBadgeSVG` for programmatic SVG consumers).
+See our live GPAS-passed cross-realm consumer contract in [`realms/demo_consumer/consumer.gno`](./realms/demo_consumer/consumer.gno), deployed at [`gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer`](https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer), which imports `gno.land/r/nym-realmscope001/realmscope/v2/registry` on-chain to enforce `VerifyDependencyGuard` / `ExecuteGuardedAction` security circuit breakers and render real-time shields (`RenderBadgeCard` for native `gnoweb` with 0 `raw HTML omitted` + `RenderBadgeSVG` for programmatic SVG consumers).
 
 Native `gnoweb` routes served by `realms/realmscope`:
 - `/` — Global audit leaderboard, average security & blast-radius stats, Adena `SubmitAudit` txlink
@@ -171,23 +172,20 @@ Exposed MCP tools:
 4. `inspect_onyx_file` — Read any on-chain `.gno` or `gnomod.toml` file via `vm/qfile`
 5. `prepare_audit_txlink` — Generates ready-to-sign `https://onyx.testnets.gno.land` GnoConnect `txlink` and `gnokey maketx call` command
 
-### 5. Deploy to Onyx Testnet (`onyx-1`) with Seed Audits
+### 5. Deploy to Onyx Testnet (`onyx-1`) or Gno Mainnet (`gnoland-1`)
 See [docs/FAUCET_AND_DEPLOY.md](./docs/FAUCET_AND_DEPLOY.md) for zero-cost faucet instructions, then deploy either **zero-registration** (using your wallet's own `g1...` address automatically) or under a registered `r/sys/namereg/v0` username:
 ```bash
-# Linux / macOS / WSL (zero-registration: resolves your g1... address automatically)
-./scripts/deploy-onyx.sh <YOUR_KEY_NAME>
-
-# Or with a registered r/sys/namereg/v0 username:
-./scripts/deploy-onyx.sh <YOUR_KEY_NAME> <YOUR_GNO_NAMESPACE>
+# Onyx Testnet (Linux / macOS / WSL)
+./scripts/deploy-onyx.sh <YOUR_KEY_NAME> [YOUR_GNO_NAMESPACE]
 ```
 ```powershell
-# Windows PowerShell (zero-registration: resolves your g1... address automatically)
+# Onyx Testnet (Windows PowerShell)
 .\scripts\deploy-onyx.ps1 -KeyName "<YOUR_KEY_NAME>"
 
-# Or with a registered r/sys/namereg/v0 username:
-.\scripts\deploy-onyx.ps1 -KeyName "<YOUR_KEY_NAME>" -Namespace "<YOUR_GNO_NAMESPACE>"
+# Gno Mainnet gnoland-1 (sequential GPAS-gated v2/registry -> v2/demo_consumer deploy + seeding)
+.\scripts\deploy-mainnet.ps1 -KeyName "<YOUR_KEY_NAME>"
 ```
-The script rewrites module paths to `gno.land/r/<namespace>/realmscope/registry` (matching `package registry`) across `gnomod.toml`, `render.gno`, and `badge.gno`, auto-detects `-max-deposit` vs `-deposit`, deploys via `gnokey maketx addpkg`, and broadcasts 2 live `SubmitAudit` seed attestations so your `gnoweb` page renders real data and SVG badges immediately.
+The scripts rewrite module paths to `gno.land/r/<namespace>/realmscope/v2/{registry,demo_consumer}` in a temporary stage directory (without mutating git-tracked files), wait for GPAS `passed` on `v2/registry` before deploying `v2/demo_consumer`, and broadcast live `SubmitAudit` + `ExecuteGuardedAction` transactions.
 
 ---
 

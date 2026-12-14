@@ -40,8 +40,8 @@ export interface LivePreset {
 }
 
 export const ONYX_NAMESPACE = "nym-realmscope001";
-export const ONYX_REGISTRY_PKG = `gno.land/r/${ONYX_NAMESPACE}/realmscope/registry`;
-export const ONYX_CONSUMER_PKG = `gno.land/r/${ONYX_NAMESPACE}/realmscope/demo_consumer`;
+export const ONYX_REGISTRY_PKG = `gno.land/r/${ONYX_NAMESPACE}/realmscope/v2/registry`;
+export const ONYX_CONSUMER_PKG = `gno.land/r/${ONYX_NAMESPACE}/realmscope/v2/demo_consumer`;
 
 export const LIVE_ONYX_PRESETS: LivePreset[] = [
   {
@@ -50,12 +50,12 @@ export const LIVE_ONYX_PRESETS: LivePreset[] = [
     tag: "System Realm",
   },
   {
-    label: "Demo Consumer",
+    label: "Demo Consumer v2",
     pkgPath: ONYX_CONSUMER_PKG,
     tag: "Live Cross-Realm",
   },
   {
-    label: "RealmScope Registry",
+    label: "RealmScope Registry v2",
     pkgPath: ONYX_REGISTRY_PKG,
     tag: "Live Registry",
   },
@@ -68,6 +68,29 @@ export const LIVE_ONYX_PRESETS: LivePreset[] = [
     label: "System Names",
     pkgPath: "gno.land/r/sys/names",
     tag: "Registry",
+  },
+];
+
+export const LIVE_MAINNET_PRESETS: LivePreset[] = [
+  {
+    label: "System Users",
+    pkgPath: "gno.land/r/sys/users",
+    tag: "Mainnet System",
+  },
+  {
+    label: "GovDAO",
+    pkgPath: "gno.land/r/gov/dao",
+    tag: "Mainnet DAO",
+  },
+  {
+    label: "System Names",
+    pkgPath: "gno.land/r/sys/names",
+    tag: "Mainnet Names",
+  },
+  {
+    label: "Boards2 v0",
+    pkgPath: "gno.land/r/gnoland/boards2/v0",
+    tag: "Mainnet Social",
   },
 ];
 
@@ -84,7 +107,7 @@ Verifiable static analysis attestations, dependency blast-radius scores, composa
 
 **Total Audits:** \`5\` | **Unique Realms:** \`5\` | **Avg Score:** \`91/100\` | **Avg Blast:** \`48%\` | **Endorsements:** \`7\` | **Disputes:** \`0\`
 
-[+ Submit New Audit via Adena](/r/nym-realmscope001/realmscope/registry$help&func=SubmitAudit)
+[+ Submit New Audit via Adena](/r/nym-realmscope001/realmscope/v2/registry$help&func=SubmitAudit)
 
 ---
 
@@ -92,9 +115,9 @@ Verifiable static analysis attestations, dependency blast-radius scores, composa
 
 | ID | Target Realm | Grade | Score | Blast Radius | Deps | Hash | Reviews |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :---: |
-| #5 | \`gno.land/r/nym-realmscope001/realmscope/demo_consumer\` | 🟢 **A** | \`100/100\` | \`MEDIUM (46%)\` | \`7\` | \`b41e92a7c031f82d\` | 👍 2 · 🚩 0 |
-| #4 | \`gno.land/r/nym-realmscope001/realmscope/registry\` | 🟢 **A** | \`100/100\` | \`MEDIUM (30%)\` | \`6\` | \`e7c41a9b02f18d44\` | 👍 3 · 🚩 0 |
-| #3 | \`gno.land/r/sys/users\` | 🟡 **C** | \`78/100\` | \`CRITICAL (91%)\` | \`15\` | \`7295cf4e4e594a8d\` | 👍 2 · 🚩 0 |`,
+| #5 | \`gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer\` | 🟢 **A** | \`100/100\` | \`HIGH (55%)\` | \`10\` | \`49091db4172029c7\` | 👍 0 · 🚩 0 |
+| #4 | \`gno.land/r/nym-realmscope001/realmscope/v2/registry\` | 🟢 **A** | \`100/100\` | \`MEDIUM (33%)\` | \`9\` | \`69bbb48331c65435\` | 👍 0 · 🚩 0 |
+| #1 | \`gno.land/r/sys/users\` | 🟡 **C** | \`78/100\` | \`CRITICAL (91%)\` | \`15\` | \`7295cf4e4e594a8d\` | 👍 0 · 🚩 0 |`,
     files: [
       makeFile(ONYX_REGISTRY_PKG, "gnomod.toml", realmGnomod),
       makeFile(ONYX_REGISTRY_PKG, "types.gno", realmTypes),
@@ -109,7 +132,7 @@ Verifiable static analysis attestations, dependency blast-radius scores, composa
     label: "Demo Consumer (Cross-Realm Circuit Breaker · Grade A)",
     renderOutput: `# 🔗 RealmScope Live Cross-Realm Consumer Demo
 
-This realm imports \`gno.land/r/nym-realmscope001/realmscope/registry\` directly on Onyx-1 to enforce **programmable on-chain security circuit breakers** and embed live security shields.
+This realm imports \`gno.land/r/nym-realmscope001/realmscope/v2/registry\` directly on Onyx-1 to enforce **programmable on-chain security circuit breakers** and embed live security shields.
 
 ## Live Embedded Security Shields (Cross-Realm)
 
@@ -185,16 +208,16 @@ export async function buildCommittedOnyxFallback(
   pkgPath: string,
   rpcUrl: string = DEFAULT_ONYX_RPC
 ): Promise<AuditReport | null> {
-  if (pkgPath === ONYX_REGISTRY_PKG) {
+  if (pkgPath === ONYX_REGISTRY_PKG || pkgPath.endsWith("/realmscope/v2/registry")) {
     const sample = BUILTIN_SAMPLES.realmscope;
-    return analyzeRealmFiles(sample.pkgPath, sample.files, {
+    return analyzeRealmFiles(pkgPath, sample.files, {
       rpcUrl,
       renderOutput: sample.renderOutput,
       expandRemoteGraph: false,
     });
   }
 
-  if (pkgPath === ONYX_CONSUMER_PKG) {
+  if (pkgPath === ONYX_CONSUMER_PKG || pkgPath.endsWith("/realmscope/v2/demo_consumer")) {
     const consumerSample = BUILTIN_SAMPLES.demo_consumer;
     const registrySample = BUILTIN_SAMPLES.realmscope;
     const [consumerReport, registryReport] = await Promise.all([

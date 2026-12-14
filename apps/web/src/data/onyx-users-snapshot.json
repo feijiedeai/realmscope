@@ -2,7 +2,7 @@
   "pkgPath": "gno.land/r/sys/users",
   "chainId": "onyx-1",
   "rpcUrl": "https://rpc.onyx.testnets.gno.land",
-  "scannedAt": "2026-12-10T13:10:42.988Z",
+  "scannedAt": "2026-12-14T13:28:40.540Z",
   "files": [
     {
       "name": "README.md",
@@ -77,7 +77,7 @@
       "lineCount": 426
     }
   ],
-  "renderOutput": "# r/sys/users\n\n`r/sys/users` is a system realm for managing user registrations.\n\nUser registration is managed through whitelisted controller realms.\n\n---\n\n## Stats\n\nTotal unique addresses registered: **157**\n\nTotal unique names registered: **157**\n\n",
+  "renderOutput": "# r/sys/users\n\n`r/sys/users` is a system realm for managing user registrations.\n\nUser registration is managed through whitelisted controller realms.\n\n---\n\n## Stats\n\nTotal unique addresses registered: **167**\n\nTotal unique names registered: **167**\n\n",
   "findings": [
     {
       "ruleId": "RS-002",

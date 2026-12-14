@@ -1,2 +1,2 @@
-module = "gno.land/r/nym-realmscope001/realmscope/registry"
+module = "gno.land/r/nym-realmscope001/realmscope/v2/registry"
 gno = "0.9"

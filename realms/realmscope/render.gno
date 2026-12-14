@@ -7,7 +7,7 @@ import (
 	"gno.land/p/nt/ufmt/v0"
 )
 
-const realmBasePath = "/r/nym-realmscope001/realmscope/registry"
+const realmBasePath = "/r/nym-realmscope001/realmscope/v2/registry"
 
 // Render serves a rich native gnoweb UI with interactive txlinks and zero raw-HTML stripping.
 func Render(path string) string {

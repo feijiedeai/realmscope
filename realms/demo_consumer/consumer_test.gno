@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gno.land/r/nym-realmscope001/realmscope/registry"
+	"gno.land/r/nym-realmscope001/realmscope/v2/registry"
 )
 
 func assertPanics(t *testing.T, label string, fn func()) {

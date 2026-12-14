@@ -115,7 +115,7 @@ func RenderBadgeSVG(targetPkg string) string {
 func RenderBadgeEmbedSnippet(targetPkg string) string {
 	cleanPkg := strings.TrimSpace(targetPkg)
 	return ufmt.Sprintf(
-		"import \"gno.land/r/nym-realmscope001/realmscope/registry\"\n\nfunc Render(path string) string {\n\treturn registry.RenderBadgeCard(%q) + \"\\n\\n\" + myPageBody()\n}",
+		"import \"gno.land/r/nym-realmscope001/realmscope/v2/registry\"\n\nfunc Render(path string) string {\n\treturn registry.RenderBadgeCard(%q) + \"\\n\\n\" + myPageBody()\n}",
 		cleanPkg,
 	)
 }

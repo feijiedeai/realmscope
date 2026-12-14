@@ -11,10 +11,12 @@ Cross-realm dependency star-map, Blast Radius engine, 10-rule Gno 0.9 static aud
 
 ### Quick Links
 - **GitHub Repository:** `https://github.com/feijiedeai/realmscope`
-- **Live Web Workbench:** `https://feijiedeai.github.io/realmscope/`
+- **Live Web Workbench (Dual-Network Onyx + Mainnet):** `https://feijiedeai.github.io/realmscope/`
+- **HD Demo Video (148s):** `https://feijiedeai.github.io/realmscope/realmscope-demo.mp4`
 - **GitHub Actions CI (`gno test` + Workspace):** `https://github.com/feijiedeai/realmscope/actions`
-- **Onyx-1 Registry Realm (Block `#1758694`):** `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/registry`
-- **Onyx-1 Cross-Realm Consumer (Block `#1758695`):** `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/demo_consumer`
+- **Onyx-1 v2 Registry Realm (GPAS `passed` · Block `#1855428`):** `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/registry`
+- **Onyx-1 v2 Cross-Realm Consumer (GPAS `passed` · Block `#1855452` · Circuit Breaker `#1855506`):** `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer`
+- **Gno Mainnet (`gnoland-1`) Readiness:** Dual-network switcher live in Workbench & MCP (`https://rpc.gno.land`), plus 1-command `scripts/deploy-mainnet.ps1` reusing deployer `g1ajqkeys2r6xk2xjhycdla2a5chhkjymjlr37ss` once funded.
 
 ### Problem
 Gno.land's greatest superpower is that human-readable Go source code lives directly on-chain and realms compose natively across `/r/` and `/p/` imports. Yet developers and auditors today inspect realms one file at a time in `gnoweb`. That creates two blind spots:
@@ -38,11 +40,11 @@ Plain-text linters catch local syntax issues, but Gno applications are webs of i
    - Exposes 5 stdio tools (`scan_onyx_realm`, `compute_blast_radius`, `build_dependency_graph`, `inspect_onyx_file`, `prepare_audit_txlink`) with strict ghost-node validation (`isError: true` + valid `availableNodes`) so AI coding agents can audit Onyx realms directly inside Claude Desktop, Cursor, or Gemini CLI.
 
 ### On-Chain Component
-- **Realm Source:** `realms/realmscope/` (`registry`) & `realms/demo_consumer/` (live cross-realm circuit-breaker consumer importing `registry`)
-- **Dogfood Score:** `100/100` Grade `A` on BOTH `registry` and `demo_consumer` (0 findings across all 10 rules)
-- **Live Onyx-1 Deployment (`nym-realmscope001`):**
-  - Registry Realm: `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/registry` (deployed at block `#1758694`)
-  - Cross-Realm Consumer: `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/demo_consumer` (deployed at block `#1758695`)
+- **Realm Source:** `realms/realmscope/` (`v2/registry`) & `realms/demo_consumer/` (`v2/demo_consumer`, live cross-realm circuit-breaker consumer importing `v2/registry`)
+- **Dogfood Score:** `100/100` Grade `A` on BOTH `v2/registry` and `v2/demo_consumer` (0 findings across all 10 rules)
+- **Live Onyx-1 GPAS-Passed Deployment (`nym-realmscope001` · Deployer `g1ajqkeys2r6xk2xjhycdla2a5chhkjymjlr37ss`):**
+  - Registry Realm: `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/registry` (Block `#1855428`, Tx `738D97DC0673125E16E0988D36538F26D779D2CCB12CCC7ADD93B301EC294097`, GPAS `passed` · 5 live seeded audits at Blocks `#1855478`–`#1855505` · HTTP 200 · 0 `raw HTML omitted`)
+  - Cross-Realm Consumer: `https://onyx.testnets.gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer` (Block `#1855452`, Tx `813B70B3C943BA4B299423E48070F40A6E7C6E47735431BE9A0371529989B0DB`, GPAS `passed` · `ExecuteGuardedAction("gno.land/r/sys/users", 70)` at Block `#1855506` · HTTP 200 · 0 `raw HTML omitted`)
 
 ### Verification Steps (For Judges)
 1. **Run Gno unit tests:** `gno test -v ./realms/realmscope` & `./realms/demo_consumer` (automated in `https://github.com/feijiedeai/realmscope/actions`).

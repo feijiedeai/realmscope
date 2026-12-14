@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_ONYX_GNOWEB_URL,
-  DEFAULT_ONYX_RPC,
+  GNO_NETWORKS,
   RULE_CATALOG,
   analyzeRealmFiles,
   fetchOnyxStatus,
   scanOnyxRealm,
   type AuditGrade,
   type AuditReport,
+  type GnoNetworkId,
   type OnyxStatus,
 } from "@realmscope/analyzer";
 import {
@@ -17,6 +17,7 @@ import {
   Eye,
   Flame,
   GitFork,
+  Globe,
   Loader2,
   Radar,
   Search,
@@ -29,6 +30,7 @@ import { AttestModal } from "./components/AttestModal";
 import { OnChainBadgeCard } from "./components/OnChainBadgeCard";
 import {
   BUILTIN_SAMPLES,
+  LIVE_MAINNET_PRESETS,
   LIVE_ONYX_PRESETS,
   ONYX_NAMESPACE,
   buildCommittedOnyxFallback,
@@ -45,16 +47,27 @@ const GRADE_RING: Record<AuditGrade, string> = {
   F: "text-rose-400 border-rose-500/50 bg-rose-500/10",
 };
 
-const DEFAULT_REGISTRY_PKG_PATH =
+const DEFAULT_ONYX_REGISTRY_PKG =
   import.meta.env.VITE_REGISTRY_PKG_PATH ||
-  "gno.land/r/nym-realmscope001/realmscope/registry";
+  GNO_NETWORKS["onyx-1"].defaultRegistryPkgPath;
 
 export default function App() {
+  const [networkId, setNetworkId] = useState<GnoNetworkId>("onyx-1");
+  const activeNetwork = GNO_NETWORKS[networkId];
+  const rpcUrl = activeNetwork.rpcUrl;
+  const gnowebUrl = activeNetwork.gnowebUrl;
+
   const [query, setQuery] = useState("gno.land/r/sys/users");
-  const [rpcUrl] = useState(DEFAULT_ONYX_RPC);
-  const [registryPkgPath, setRegistryPkgPath] = useState(
-    DEFAULT_REGISTRY_PKG_PATH
-  );
+  const [registryByNet, setRegistryByNet] = useState<Record<GnoNetworkId, string>>({
+    "onyx-1": DEFAULT_ONYX_REGISTRY_PKG,
+    "gnoland-1":
+      import.meta.env.VITE_MAINNET_REGISTRY_PKG_PATH ||
+      GNO_NETWORKS["gnoland-1"].defaultRegistryPkgPath,
+  });
+  const registryPkgPath = registryByNet[networkId];
+  const setRegistryPkgPath = (nextPath: string) =>
+    setRegistryByNet((prev) => ({ ...prev, [networkId]: nextPath }));
+
   const [status, setStatus] = useState<OnyxStatus | null>(null);
   // Instant frame-0 multi-hop Onyx snapshot (0 blank screen!)
   const [report, setReport] = useState<AuditReport>(() =>
@@ -68,13 +81,21 @@ export default function App() {
   const [gpaoNotice, setGpaoNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("graph");
   const [showAttest, setShowAttest] = useState(false);
-  // Monotonic sequence guard so stale background Onyx RPC never overwrites user selection
+  // Monotonic sequence guard so stale background RPC never overwrites user selection
   const scanSeqRef = useRef(0);
 
-  // Immediately sync live Onyx-1 status + live multi-hop r/sys/users scan on mount
+  // Immediately sync live network status + live multi-hop r/sys/users scan on mount / network switch
   useEffect(() => {
     let cancelled = false;
     const seq = ++scanSeqRef.current;
+    setError(null);
+    setGpaoNotice(null);
+    setStatus(null);
+    if (networkId === "gnoland-1") {
+      setDataSource("snapshot");
+      setLoading(true);
+      setQuery("gno.land/r/sys/users");
+    }
 
     fetchOnyxStatus(rpcUrl)
       .then((s) => {
@@ -85,6 +106,7 @@ export default function App() {
       });
 
     scanOnyxRealm("gno.land/r/sys/users", {
+      network: networkId,
       rpcUrl,
       expandRemoteGraph: true,
       maxDepth: 2,
@@ -93,16 +115,26 @@ export default function App() {
         if (!cancelled && scanSeqRef.current === seq) {
           setReport(liveReport);
           setDataSource("live");
+          setLoading(false);
         }
       })
-      .catch(() => {
-        // Keep instant Onyx snapshot gracefully if RPC is transiently unreachable
+      .catch((err) => {
+        if (!cancelled && scanSeqRef.current === seq) {
+          setLoading(false);
+          if (networkId === "gnoland-1") {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Failed to query Gno Mainnet RPC"
+            );
+          }
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [rpcUrl]);
+  }, [networkId, rpcUrl]);
 
   const handleScanLive = async (targetPath: string) => {
     const trimmed = targetPath.trim();
@@ -114,6 +146,7 @@ export default function App() {
     setGpaoNotice(null);
     try {
       const res = await scanOnyxRealm(trimmed, {
+        network: networkId,
         rpcUrl,
         expandRemoteGraph: true,
         maxDepth: 2,
@@ -140,13 +173,13 @@ export default function App() {
         setDataSource("live");
         setActiveTab("graph");
         setGpaoNotice(
-          "Committed on Onyx-1 (Block #1758694 & #1758695) — Pending GPAO EnablePackage"
+          `Pending GPAS approval on ${activeNetwork.name} (${activeNetwork.id}) — showing verified source snapshot`
         );
       } else {
         setError(
           err instanceof Error
             ? err.message
-            : "Failed to query Onyx Testnet RPC"
+            : `Failed to query ${activeNetwork.name} RPC`
         );
       }
     } finally {
@@ -189,13 +222,15 @@ export default function App() {
     2
   );
 
-  const gnowebRealmUrl = `${DEFAULT_ONYX_GNOWEB_URL}/${report.pkgPath.replace(/^gno\.land\//, "")}`;
+  const gnowebRealmUrl = `${gnowebUrl}/${report.pkgPath.replace(/^gno\.land\//, "")}`;
+  const livePresets =
+    networkId === "gnoland-1" ? LIVE_MAINNET_PRESETS : LIVE_ONYX_PRESETS;
 
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#07090F]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-sky-500 p-[1px] shadow-lg shadow-emerald-500/20">
               <div className="w-full h-full rounded-[11px] bg-[#07090F] flex items-center justify-center">
@@ -207,21 +242,62 @@ export default function App() {
                 <span className="font-bold tracking-tight text-white text-sm sm:text-base">
                   RealmScope
                 </span>
-                <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  Onyx-1
+                <span
+                  data-testid="active-network-badge"
+                  className={`text-[10px] font-mono uppercase px-1.5 py-0.2 rounded border ${
+                    networkId === "gnoland-1"
+                      ? "bg-sky-500/15 text-sky-300 border-sky-500/40"
+                      : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                  }`}
+                >
+                  {activeNetwork.id}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 hidden sm:block leading-tight">
+              <p className="text-[11px] text-slate-400 hidden lg:block leading-tight">
                 Cross-Realm Dependency Star-Map · Blast Radius Engine · On-Chain
                 SVG Badges · MCP
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            {/* Dual-Network Switcher: Onyx Testnet (onyx-1) / Gno Mainnet (gnoland-1) */}
+            <div
+              role="group"
+              aria-label="Target Gno Network"
+              className="flex items-center rounded-xl bg-slate-900/95 border border-slate-800 p-0.5 text-[11px] font-mono"
+            >
+              <button
+                type="button"
+                data-testid="net-switch-onyx"
+                onClick={() => setNetworkId("onyx-1")}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
+                  networkId === "onyx-1"
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold"
+                    : "text-slate-400 hover:text-slate-200 border border-transparent"
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span>Onyx (onyx-1)</span>
+              </button>
+              <button
+                type="button"
+                data-testid="net-switch-mainnet"
+                onClick={() => setNetworkId("gnoland-1")}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
+                  networkId === "gnoland-1"
+                    ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold"
+                    : "text-slate-400 hover:text-slate-200 border border-transparent"
+                }`}
+              >
+                <Globe className="w-3 h-3 text-sky-400" />
+                <span>Mainnet (gnoland-1)</span>
+              </button>
+            </div>
+
             <div
               data-testid="rpc-status-pill"
-              className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-slate-800 text-xs"
+              className="hidden xl:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-slate-800 text-xs"
             >
               <span
                 className={`w-2 h-2 rounded-full ${
@@ -232,10 +308,14 @@ export default function App() {
               />
               <span className="text-slate-300">
                 {dataSource === "live"
-                  ? "Live Onyx RPC"
+                  ? networkId === "gnoland-1"
+                    ? "Live Mainnet RPC"
+                    : "Live Onyx RPC"
                   : dataSource === "sample"
                     ? "Local Sample"
-                    : "Onyx Snapshot"}
+                    : networkId === "gnoland-1"
+                      ? "Syncing Mainnet"
+                      : "Onyx Snapshot"}
               </span>
               {status && (
                 <span className="font-mono text-emerald-300">
@@ -272,7 +352,7 @@ export default function App() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Enter any Gno.land Onyx realm path, e.g. gno.land/r/sys/users"
+                placeholder={`Enter any Gno.land ${activeNetwork.name} realm path, e.g. gno.land/r/sys/users`}
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500/70 focus:outline-none text-xs sm:text-sm font-mono text-slate-100 placeholder:text-slate-600"
               />
             </div>
@@ -286,16 +366,20 @@ export default function App() {
               ) : (
                 <Sparkles className="w-4 h-4" />
               )}
-              <span>{loading ? "Scanning Onyx..." : "Scan Live Realm"}</span>
+              <span>
+                {loading
+                  ? `Scanning ${activeNetwork.id}...`
+                  : "Scan Live Realm"}
+              </span>
             </button>
           </form>
 
           {/* Presets */}
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="text-slate-500 font-medium mr-0.5">
-              Live Onyx-1:
+              Live {activeNetwork.id}:
             </span>
-            {LIVE_ONYX_PRESETS.map((p) => (
+            {livePresets.map((p) => (
               <button
                 key={p.pkgPath}
                 onClick={() => handleScanLive(p.pkgPath)}
@@ -332,12 +416,12 @@ export default function App() {
                 {gpaoNotice}
               </span>
               <a
-                href={`${DEFAULT_ONYX_GNOWEB_URL}/u/${ONYX_NAMESPACE}`}
+                href={`${gnowebUrl}/u/${ONYX_NAMESPACE}`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-amber-300 hover:text-amber-100 underline font-mono inline-flex items-center gap-1"
               >
-                <span>Verify /u/{ONYX_NAMESPACE}</span>
+                <span>Verify on {gnowebUrl.replace(/^https?:\/\//, "")}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
@@ -421,6 +505,9 @@ export default function App() {
               blastScore={report.blastSummary.rootBlastScore}
               depCount={report.blastSummary.totalDependencies}
               registryPkgPath={registryPkgPath}
+              networkLabel={
+                networkId === "gnoland-1" ? "Mainnet Verified" : "Onyx Verified"
+              }
             />
           </div>
         </section>
@@ -487,7 +574,7 @@ export default function App() {
                   rel="noreferrer"
                   className="text-sky-400 hover:text-sky-300 flex items-center gap-1"
                 >
-                  <span>Open on {DEFAULT_ONYX_GNOWEB_URL}</span>
+                  <span>Open on {gnowebUrl}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
@@ -565,13 +652,15 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-900 py-4 text-center text-xs text-slate-500">
-        Built for Gno.land Gnome Tavern Hackathon (Onyx Testnet ·{" "}
-        <span className="font-mono">onyx-1</span>) · Open Source MIT
+        Built for Gno.land Gnome Tavern Hackathon (Onyx{" "}
+        <span className="font-mono">onyx-1</span> + Mainnet{" "}
+        <span className="font-mono">gnoland-1</span>) · Open Source MIT
       </footer>
 
       {showAttest && (
         <AttestModal
           report={report}
+          network={activeNetwork}
           registryPkgPath={registryPkgPath}
           onChangeRegistryPkgPath={setRegistryPkgPath}
           onClose={() => setShowAttest(false)}

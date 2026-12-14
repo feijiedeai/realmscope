@@ -10,6 +10,7 @@ interface Props {
   blastScore: number;
   depCount: number;
   registryPkgPath: string;
+  networkLabel?: string;
 }
 
 function gradeAccentColor(grade: AuditGrade): string {
@@ -35,6 +36,7 @@ export function OnChainBadgeCard({
   blastScore,
   depCount,
   registryPkgPath,
+  networkLabel = "Onyx Verified",
 }: Props) {
   const [copied, setCopied] = useState(false);
 
@@ -118,7 +120,7 @@ func Render(path string) string {
             fontFamily="ui-monospace,SFMono-Regular,monospace"
             fontSize="9"
           >
-            Onyx Verified
+            {networkLabel}
           </text>
           <rect
             x="122"

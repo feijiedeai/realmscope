@@ -45,8 +45,8 @@ if ([string]::IsNullOrWhiteSpace($cleanNs)) {
 }
 
 # Final segment MUST be `registry` to match `package registry` in realms/realmscope/*.gno
-$pkgPath  = "gno.land/r/$cleanNs/realmscope/registry"
-$webPath  = "/r/$cleanNs/realmscope/registry"
+$pkgPath  = "gno.land/r/$cleanNs/realmscope/v2/registry"
+$webPath  = "/r/$cleanNs/realmscope/v2/registry"
 $pkgDir   = Resolve-Path (Join-Path $PSScriptRoot "..\realms\realmscope")
 $stageDir = Join-Path $PSScriptRoot "..\.deploy-stage"
 
@@ -74,7 +74,7 @@ $badgePath  = Join-Path $stageDir "badge.gno"
 
 (Get-Content $gnomodPath -Raw) -replace 'module\s*=\s*"[^"]+"', "module = `"$pkgPath`"" | Set-Content $gnomodPath -NoNewline
 (Get-Content $renderPath -Raw) -replace 'const realmBasePath = "[^"]+"', "const realmBasePath = `"$webPath`"" | Set-Content $renderPath -NoNewline
-(Get-Content $badgePath -Raw)  -replace 'gno\.land/r/realmscope/registry', $pkgPath | Set-Content $badgePath -NoNewline
+(Get-Content $badgePath -Raw)  -replace 'gno\.land/r/[^"\\]+/registry', $pkgPath | Set-Content $badgePath -NoNewline
 
 $modCheck = Get-Content $gnomodPath -Raw
 if ($modCheck -notmatch [regex]::Escape("module = `"$pkgPath`"")) {

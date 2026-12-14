@@ -2,8 +2,11 @@ import {
   DEFAULT_ONYX_RPC,
   fetchOnyxStatus,
   fetchRealmSource,
+  inferChainIdFromRpc,
   normalizePkgPath,
+  resolveNetworkConfig,
   type FetchedRealm,
+  type GnoNetworkId,
   type OnyxStatus,
   type RealmFile,
 } from "./onyx-rpc.js";
@@ -79,10 +82,11 @@ export async function analyzeRealmFiles(
 
   const blastSummary = computeGraphBlastSummary(graph);
 
+  const effectiveRpc = options.rpcUrl ?? DEFAULT_ONYX_RPC;
   return {
     pkgPath: normalized,
-    chainId: options.chainId ?? "onyx-1",
-    rpcUrl: options.rpcUrl ?? DEFAULT_ONYX_RPC,
+    chainId: options.chainId ?? inferChainIdFromRpc(effectiveRpc),
+    rpcUrl: effectiveRpc,
     scannedAt: new Date().toISOString(),
     files,
     renderOutput: options.renderOutput,
@@ -97,16 +101,17 @@ export async function analyzeRealmFiles(
 export async function scanOnyxRealm(
   pkgPath: string,
   options: {
+    network?: GnoNetworkId;
     rpcUrl?: string;
     expandRemoteGraph?: boolean;
     maxDepth?: number;
   } = {}
 ): Promise<AuditReport> {
-  const rpcUrl = options.rpcUrl ?? DEFAULT_ONYX_RPC;
-  const fetched: FetchedRealm = await fetchRealmSource(pkgPath, rpcUrl);
+  const net = resolveNetworkConfig(options.network, options.rpcUrl);
+  const fetched: FetchedRealm = await fetchRealmSource(pkgPath, net.rpcUrl);
   return analyzeRealmFiles(fetched.pkgPath, fetched.files, {
-    rpcUrl,
-    chainId: fetched.chainId,
+    rpcUrl: net.rpcUrl,
+    chainId: options.network ?? fetched.chainId,
     renderOutput: fetched.renderOutput,
     expandRemoteGraph: options.expandRemoteGraph ?? true,
     maxDepth: options.maxDepth ?? 2,

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import {
-  DEFAULT_ONYX_GNOWEB_URL,
   buildAuditTxLink,
   type AuditGrade,
   type AuditReport,
   type BlastTier,
+  type GnoNetworkConfig,
 } from "@realmscope/analyzer";
 
 const GRADE_TEXT: Record<AuditGrade, string> = {
@@ -46,6 +46,7 @@ declare global {
 
 interface Props {
   report: AuditReport;
+  network: GnoNetworkConfig;
   registryPkgPath: string;
   onChangeRegistryPkgPath: (path: string) => void;
   onClose: () => void;
@@ -53,6 +54,7 @@ interface Props {
 
 export function AttestModal({
   report,
+  network,
   registryPkgPath,
   onChangeRegistryPkgPath,
   onClose,
@@ -69,7 +71,7 @@ export function AttestModal({
   const summaryText = `Grade ${report.summary.grade} (${report.summary.score}/100) · Blast ${report.blastSummary.rootBlastTier} (${blastScore}%)`;
 
   const effectiveRegistry =
-    registryPkgPath.trim() || "gno.land/r/nym-realmscope001/realmscope/registry";
+    registryPkgPath.trim() || network.defaultRegistryPkgPath;
 
   const txlink = buildAuditTxLink({
     registryPkgPath: effectiveRegistry,
@@ -83,7 +85,7 @@ export function AttestModal({
     summary: summaryText,
   });
 
-  const gnowebTxUrl = `${DEFAULT_ONYX_GNOWEB_URL}${txlink}`;
+  const gnowebTxUrl = `${network.gnowebUrl}${txlink}`;
 
   const gnokeyCmd = `gnokey maketx call <YOUR_KEY_NAME> \\
   --pkgpath "${effectiveRegistry}" \\
@@ -96,8 +98,8 @@ export function AttestModal({
   --args "${depCount}" \\
   --args "${blastScore}" \\
   --args "${summaryText}" \\
-  --gas-fee 1000000ugnot --gas-wanted 2000000 \\
-  --chainid onyx-1 --remote "${report.rpcUrl}" --broadcast`;
+  --gas-fee 200000ugnot --gas-wanted 200000000 \\
+  --chainid ${network.id} --remote "${network.rpcUrl}" --broadcast`;
 
   const handleCopy = async () => {
     try {
@@ -171,7 +173,8 @@ export function AttestModal({
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />
             <h2 className="text-sm font-semibold text-white">
-              Publish Verifiable Audit &amp; Blast-Radius Attestation to Onyx
+              Publish Verifiable Audit &amp; Blast-Radius Attestation to{" "}
+              {network.name} ({network.id})
             </h2>
           </div>
           <button
@@ -184,16 +187,16 @@ export function AttestModal({
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Editable Target Registry Realm Path (Stage 4 live deployment ready) */}
+          {/* Editable Target Registry Realm Path */}
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-400">
-              Target Registry Realm Path (Onyx-1)
+              Target Registry Realm Path ({network.id})
             </label>
             <input
               type="text"
               value={registryPkgPath}
               onChange={(e) => onChangeRegistryPkgPath(e.target.value)}
-              placeholder="gno.land/r/<namespace>/realmscope/registry"
+              placeholder={network.defaultRegistryPkgPath}
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500/70 focus:outline-none text-xs font-mono text-emerald-200"
             />
           </div>
@@ -246,7 +249,7 @@ export function AttestModal({
               rel="noreferrer"
               className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition"
             >
-              <span>Open Onyx gnoweb TxLink</span>
+              <span>Open {network.name} gnoweb TxLink</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>

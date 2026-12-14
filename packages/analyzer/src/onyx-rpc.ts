@@ -20,8 +20,68 @@ export interface FetchedRealm {
   renderOutput?: string;
 }
 
+export type GnoNetworkId = "onyx-1" | "gnoland-1";
+
+export interface GnoNetworkConfig {
+  id: GnoNetworkId;
+  name: string;
+  shortLabel: string;
+  rpcUrl: string;
+  gnowebUrl: string;
+  gpasUrl: string;
+  defaultRegistryPkgPath: string;
+}
+
 export const DEFAULT_ONYX_RPC = "https://rpc.onyx.testnets.gno.land";
 export const DEFAULT_ONYX_GNOWEB_URL = "https://onyx.testnets.gno.land";
+export const DEFAULT_MAINNET_RPC = "https://rpc.gno.land";
+export const DEFAULT_MAINNET_GNOWEB_URL = "https://gno.land";
+
+export const GNO_NETWORKS: Record<GnoNetworkId, GnoNetworkConfig> = {
+  "onyx-1": {
+    id: "onyx-1",
+    name: "Onyx Testnet",
+    shortLabel: "Onyx-1",
+    rpcUrl: DEFAULT_ONYX_RPC,
+    gnowebUrl: DEFAULT_ONYX_GNOWEB_URL,
+    gpasUrl: "https://gpas.onyx.testnets.gno.land",
+    defaultRegistryPkgPath:
+      "gno.land/r/nym-realmscope001/realmscope/v2/registry",
+  },
+  "gnoland-1": {
+    id: "gnoland-1",
+    name: "Gno Mainnet",
+    shortLabel: "Mainnet (gnoland-1)",
+    rpcUrl: DEFAULT_MAINNET_RPC,
+    gnowebUrl: DEFAULT_MAINNET_GNOWEB_URL,
+    gpasUrl: "https://gpas.gno.land",
+    defaultRegistryPkgPath:
+      "gno.land/r/g1ajqkeys2r6xk2xjhycdla2a5chhkjymjlr37ss/realmscope/v2/registry",
+  },
+};
+
+export function inferChainIdFromRpc(rpcUrl: string): string {
+  const lower = rpcUrl.toLowerCase();
+  if (lower.includes("rpc.gno.land") && !lower.includes("testnets")) {
+    return "gnoland-1";
+  }
+  return "onyx-1";
+}
+
+export function resolveNetworkConfig(
+  network?: GnoNetworkId,
+  rpcUrl?: string
+): GnoNetworkConfig {
+  if (network && GNO_NETWORKS[network]) {
+    const base = GNO_NETWORKS[network];
+    return rpcUrl ? { ...base, rpcUrl } : base;
+  }
+  if (rpcUrl) {
+    const inferred = inferChainIdFromRpc(rpcUrl) as GnoNetworkId;
+    return { ...GNO_NETWORKS[inferred], rpcUrl };
+  }
+  return GNO_NETWORKS["onyx-1"];
+}
 
 function utf8ToBase64(input: string): string {
   const bytes = new TextEncoder().encode(input);
@@ -137,7 +197,8 @@ export async function fetchOnyxStatus(
     };
   };
   return {
-    network: json.result?.node_info?.network ?? "onyx-1",
+    network:
+      json.result?.node_info?.network ?? inferChainIdFromRpc(rpcUrl),
     moniker: json.result?.node_info?.moniker ?? "unknown",
     latestBlockHeight: json.result?.sync_info?.latest_block_height ?? "0",
     latestBlockTime: json.result?.sync_info?.latest_block_time ?? "",
@@ -211,7 +272,7 @@ export async function fetchRealmSource(
   return {
     pkgPath: normalized,
     rpcUrl,
-    chainId: "onyx-1",
+    chainId: inferChainIdFromRpc(rpcUrl),
     files,
     renderOutput,
   };

@@ -22,13 +22,13 @@ jobs:
         run: cd /tmp/gno && go install ./gnovm/cmd/gno
       - name: Stage realms into Gno examples tree for cross-realm import resolution
         run: |
-          mkdir -p /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope
-          cp -r ./realms/realmscope /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/registry
-          cp -r ./realms/demo_consumer /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/demo_consumer
+          mkdir -p /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/v2
+          cp -r ./realms/realmscope /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/v2/registry
+          cp -r ./realms/demo_consumer /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer
       - name: Run gno test on registry & demo_consumer
         run: |
           export PATH="$(go env GOPATH)/bin:$PATH"
-          cd /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope
+          cd /tmp/gno/examples/gno.land/r/nym-realmscope001/realmscope/v2
           gno test -v -root-dir /tmp/gno ./registry ./demo_consumer
 
   node-build-and-test:

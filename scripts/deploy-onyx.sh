@@ -45,8 +45,8 @@ GAS_WANTED="${ONYX_GAS_WANTED:-5000000}"
 DEPOSIT="${ONYX_DEPOSIT:-10000000ugnot}"
 
 # Final segment MUST be `registry` to match `package registry` in realms/realmscope/*.gno
-PKG_PATH="gno.land/r/${NAMESPACE}/realmscope/registry"
-WEB_PATH="/r/${NAMESPACE}/realmscope/registry"
+PKG_PATH="gno.land/r/${NAMESPACE}/realmscope/v2/registry"
+WEB_PATH="/r/${NAMESPACE}/realmscope/v2/registry"
 
 # Auto-detect `-max-deposit` (Gno 0.9+) vs legacy `-deposit`
 if gnokey maketx addpkg -h 2>&1 | grep -q "max-deposit"; then
@@ -66,7 +66,7 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 # Rewrite module & gnoweb base paths across gnomod.toml, render.gno, and badge.gno
 sed -i.bak "s|module = \".*\"|module = \"${PKG_PATH}\"|" "${STAGE_DIR}/gnomod.toml"
 sed -i.bak "s|const realmBasePath = \".*\"|const realmBasePath = \"${WEB_PATH}\"|" "${STAGE_DIR}/render.gno"
-sed -i.bak "s|gno\.land/r/realmscope/registry|${PKG_PATH}|g" "${STAGE_DIR}/badge.gno"
+sed -i.bak -E "s|gno\.land/r/[^\"\\\\]+/registry|${PKG_PATH}|g" "${STAGE_DIR}/badge.gno"
 rm -f "${STAGE_DIR}"/*.bak
 
 if ! grep -q "module = \"${PKG_PATH}\"" "${STAGE_DIR}/gnomod.toml"; then

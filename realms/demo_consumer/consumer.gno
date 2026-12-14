@@ -6,14 +6,14 @@ import (
 	"strings"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/r/nym-realmscope001/realmscope/registry"
+	"gno.land/r/nym-realmscope001/realmscope/v2/registry"
 )
 
 const (
-	selfPkgPath     = "gno.land/r/nym-realmscope001/realmscope/demo_consumer"
-	registryPkgPath = "gno.land/r/nym-realmscope001/realmscope/registry"
+	selfPkgPath     = "gno.land/r/nym-realmscope001/realmscope/v2/demo_consumer"
+	registryPkgPath = "gno.land/r/nym-realmscope001/realmscope/v2/registry"
 	upstreamSysPkg  = "gno.land/r/sys/users"
-	consumerWebPath = "/r/nym-realmscope001/realmscope/demo_consumer"
+	consumerWebPath = "/r/nym-realmscope001/realmscope/v2/demo_consumer"
 )
 
 var (
@@ -109,7 +109,7 @@ func GetExecutionCount() int {
 func Render(_ string) string {
 	var b strings.Builder
 	b.WriteString("# 🔗 RealmScope Live Cross-Realm Consumer Demo\n\n")
-	b.WriteString("This realm imports `gno.land/r/nym-realmscope001/realmscope/registry` directly on Onyx-1 to enforce **programmable on-chain security circuit breakers** and embed live security shields.\n\n")
+	b.WriteString("This realm imports `gno.land/r/nym-realmscope001/realmscope/v2/registry` directly on Onyx-1 to enforce **programmable on-chain security circuit breakers** and embed live security shields.\n\n")
 
 	b.WriteString("## Live Embedded Security Shields (Cross-Realm)\n\n")
 	b.WriteString("**1. Self Attestation (`demo_consumer`):**\n\n")
@@ -129,7 +129,7 @@ func Render(_ string) string {
 	}
 	b.WriteString("\n### Interactive Actions (GnoConnect / Adena)\n\n")
 	b.WriteString(ufmt.Sprintf(
-		"[⚡ Run Guarded Action (minScore=70)](%s$help&func=ExecuteGuardedAction&targetPkg=%s&minScore=70) | [🛡️ Open RealmScope Registry](/r/nym-realmscope001/realmscope/registry)\n",
+		"[⚡ Run Guarded Action (minScore=70)](%s$help&func=ExecuteGuardedAction&targetPkg=%s&minScore=70) | [🛡️ Open RealmScope Registry](/r/nym-realmscope001/realmscope/v2/registry)\n",
 		consumerWebPath,
 		upstreamSysPkg,
 	))
