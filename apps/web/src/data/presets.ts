@@ -1,5 +1,6 @@
 import {
   DEFAULT_ONYX_RPC,
+  type GnoNetworkId,
   analyzeRealmFiles,
   classifyImport,
   computeGraphBlastSummary,
@@ -39,7 +40,8 @@ export interface LivePreset {
   tag: string;
 }
 
-export const ONYX_NAMESPACE = "nym-realmscope001";
+export const EARLY_REALM_PKG = "gno.land/r/sys/users";
+const ONYX_NAMESPACE = "nym-realmscope001";
 export const ONYX_REGISTRY_PKG = `gno.land/r/${ONYX_NAMESPACE}/realmscope/v2/registry`;
 export const ONYX_CONSUMER_PKG = `gno.land/r/${ONYX_NAMESPACE}/realmscope/v2/demo_consumer`;
 
@@ -200,15 +202,18 @@ func SweepAll(cur realm) int64 {
 };
 
 /**
- * Builds an authentic 2-hop cross-realm AuditReport for our committed Onyx-1 realms
- * (`demo_consumer -> registry -> p/nt/avl/v0, p/nt/ufmt/v0, ...`) when Onyx-1 GPAO
- * EnablePackage is still pending, preventing any red RPC error banner.
+ * Builds a local Onyx preview only for a package with committed source or snapshot.
+ * A fallback isn't evidence about the current on-chain package or approval status.
  */
 export async function buildCommittedOnyxFallback(
   pkgPath: string,
-  rpcUrl: string = DEFAULT_ONYX_RPC
+  networkId: GnoNetworkId
 ): Promise<AuditReport | null> {
-  if (pkgPath === ONYX_REGISTRY_PKG || pkgPath.endsWith("/realmscope/v2/registry")) {
+  if (networkId !== "onyx-1") return null;
+  if (pkgPath === EARLY_REALM_PKG) return buildInitialOnyxSnapshot();
+  const rpcUrl = DEFAULT_ONYX_RPC;
+
+  if (pkgPath === ONYX_REGISTRY_PKG) {
     const sample = BUILTIN_SAMPLES.realmscope;
     return analyzeRealmFiles(pkgPath, sample.files, {
       rpcUrl,
@@ -217,7 +222,7 @@ export async function buildCommittedOnyxFallback(
     });
   }
 
-  if (pkgPath === ONYX_CONSUMER_PKG || pkgPath.endsWith("/realmscope/v2/demo_consumer")) {
+  if (pkgPath === ONYX_CONSUMER_PKG) {
     const consumerSample = BUILTIN_SAMPLES.demo_consumer;
     const registrySample = BUILTIN_SAMPLES.realmscope;
     const [consumerReport, registryReport] = await Promise.all([

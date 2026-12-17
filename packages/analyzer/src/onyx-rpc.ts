@@ -183,7 +183,8 @@ export async function abciQuery(
 }
 
 export async function fetchOnyxStatus(
-  rpcUrl: string = DEFAULT_ONYX_RPC
+  rpcUrl: string = DEFAULT_ONYX_RPC,
+  expectedNetwork?: GnoNetworkId
 ): Promise<OnyxStatus> {
   const url = rpcUrl.replace(/\/+$/, "") + "/status";
   const res = await fetchWithRetry(url);
@@ -196,9 +197,12 @@ export async function fetchOnyxStatus(
       sync_info?: { latest_block_height?: string; latest_block_time?: string };
     };
   };
+  const reportedNetwork = json.result?.node_info?.network;
+  if (expectedNetwork && reportedNetwork !== expectedNetwork) {
+    throw new Error("RPC did not confirm the expected network: " + expectedNetwork);
+  }
   return {
-    network:
-      json.result?.node_info?.network ?? inferChainIdFromRpc(rpcUrl),
+    network: reportedNetwork ?? inferChainIdFromRpc(rpcUrl),
     moniker: json.result?.node_info?.moniker ?? "unknown",
     latestBlockHeight: json.result?.sync_info?.latest_block_height ?? "0",
     latestBlockTime: json.result?.sync_info?.latest_block_time ?? "",

@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   GNO_NETWORKS,
   RULE_CATALOG,
   analyzeRealmFiles,
-  fetchOnyxStatus,
-  scanOnyxRealm,
+  type GnoNetworkConfig,
   type AuditGrade,
   type AuditReport,
   type GnoNetworkId,
@@ -28,11 +27,12 @@ import { DependencyGraphView } from "./components/DependencyGraphView";
 import { SourceInspector } from "./components/SourceInspector";
 import { AttestModal } from "./components/AttestModal";
 import { OnChainBadgeCard } from "./components/OnChainBadgeCard";
+import { checkPublishRegistry, packagePathForNetwork, scanLiveReport } from "./data/liveVerification";
 import {
   BUILTIN_SAMPLES,
   LIVE_MAINNET_PRESETS,
   LIVE_ONYX_PRESETS,
-  ONYX_NAMESPACE,
+  EARLY_REALM_PKG,
   buildCommittedOnyxFallback,
   buildInitialOnyxSnapshot,
 } from "./data/presets";
@@ -53,161 +53,204 @@ const DEFAULT_ONYX_REGISTRY_PKG =
 
 export default function App() {
   const [networkId, setNetworkId] = useState<GnoNetworkId>("onyx-1");
-  const activeNetwork = GNO_NETWORKS[networkId];
-  const rpcUrl = activeNetwork.rpcUrl;
-  const gnowebUrl = activeNetwork.gnowebUrl;
-
-  const [query, setQuery] = useState("gno.land/r/sys/users");
+  const network = GNO_NETWORKS[networkId];
   const [registryByNet, setRegistryByNet] = useState<Record<GnoNetworkId, string>>({
     "onyx-1": DEFAULT_ONYX_REGISTRY_PKG,
     "gnoland-1":
       import.meta.env.VITE_MAINNET_REGISTRY_PKG_PATH ||
       GNO_NETWORKS["gnoland-1"].defaultRegistryPkgPath,
   });
-  const registryPkgPath = registryByNet[networkId];
-  const setRegistryPkgPath = (nextPath: string) =>
-    setRegistryByNet((prev) => ({ ...prev, [networkId]: nextPath }));
 
+  useLayoutEffect(() => {
+    document.querySelector('meta[name="gnoconnect:chainid"]')?.setAttribute("content", network.id);
+    document.querySelector('meta[name="gnoconnect:rpc"]')?.setAttribute("content", network.rpcUrl);
+    document.querySelector('meta[name="gnoconnect:txdomains"]')
+      ?.setAttribute("content", "auto," + new URL(network.gnowebUrl).hostname);
+  }, [network]);
+
+  return (
+    <NetworkWorkbench
+      key={networkId}
+      activeNetwork={network}
+      onNetworkChange={setNetworkId}
+      registryInput={registryByNet[networkId]}
+      onRegistryChange={(input) => setRegistryByNet((prev) => ({ ...prev, [networkId]: input }))}
+    />
+  );
+}
+
+interface ReportView {
+  source: "live" | "sample" | "snapshot";
+  report: AuditReport;
+}
+
+interface WorkbenchProps {
+  activeNetwork: GnoNetworkConfig;
+  onNetworkChange: (networkId: GnoNetworkId) => void;
+  registryInput: string;
+  onRegistryChange: (input: string) => void;
+}
+
+function NetworkWorkbench({
+  activeNetwork,
+  onNetworkChange,
+  registryInput,
+  onRegistryChange,
+}: WorkbenchProps) {
+  const { id: networkId, gnowebUrl } = activeNetwork;
+  const onyx = networkId === "onyx-1";
+  const registryPkgPath = packagePathForNetwork(registryInput, activeNetwork);
+  const [registryRevision, setRegistryRevision] = useState(0);
+  const [registryCheck, setRegistryCheck] = useState<{
+    path: string;
+    error: string | null;
+  } | null>(null);
+  const registryResult = registryCheck?.path === registryPkgPath ? registryCheck : null;
+  const registryVerified = registryResult?.error === null;
+
+  const [query, setQuery] = useState(EARLY_REALM_PKG);
   const [status, setStatus] = useState<OnyxStatus | null>(null);
-  // Instant frame-0 multi-hop Onyx snapshot (0 blank screen!)
-  const [report, setReport] = useState<AuditReport>(() =>
-    buildInitialOnyxSnapshot()
+  const [view, setView] = useState<ReportView | null>(() =>
+    onyx ? { source: "snapshot", report: buildInitialOnyxSnapshot() } : null
   );
-  const [dataSource, setDataSource] = useState<"snapshot" | "live" | "sample">(
-    "snapshot"
-  );
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [gpaoNotice, setGpaoNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("graph");
-  const [showAttest, setShowAttest] = useState(false);
-  // Monotonic sequence guard so stale background RPC never overwrites user selection
-  const scanSeqRef = useRef(0);
+  const [publishScope, setPublishScope] = useState<AbortController | null>(null);
+  const scanSeq = useRef(0);
 
-  // Immediately sync live network status + live multi-hop r/sys/users scan on mount / network switch
+  const closeAttest = () => {
+    publishScope?.abort();
+    setPublishScope(null);
+  };
+
   useEffect(() => {
-    let cancelled = false;
-    const seq = ++scanSeqRef.current;
-    setError(null);
-    setGpaoNotice(null);
-    setStatus(null);
-    if (networkId === "gnoland-1") {
-      setDataSource("snapshot");
-      setLoading(true);
-      setQuery("gno.land/r/sys/users");
-    }
-
-    fetchOnyxStatus(rpcUrl)
-      .then((s) => {
-        if (!cancelled) setStatus(s);
-      })
-      .catch(() => {
-        if (!cancelled) setStatus(null);
-      });
-
-    scanOnyxRealm("gno.land/r/sys/users", {
-      network: networkId,
-      rpcUrl,
-      expandRemoteGraph: true,
-      maxDepth: 2,
-    })
-      .then((liveReport) => {
-        if (!cancelled && scanSeqRef.current === seq) {
-          setReport(liveReport);
-          setDataSource("live");
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled && scanSeqRef.current === seq) {
-          setLoading(false);
-          if (networkId === "gnoland-1") {
-            setError(
-              err instanceof Error
-                ? err.message
-                : "Failed to query Gno Mainnet RPC"
-            );
+    if (!registryPkgPath?.startsWith("gno.land/r/")) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      void checkPublishRegistry(registryPkgPath, activeNetwork).then(
+        () => {
+          if (current) setRegistryCheck({ path: registryPkgPath, error: null });
+        },
+        (err: unknown) => {
+          if (current) {
+            setRegistryCheck({
+              path: registryPkgPath,
+              error: err instanceof Error ? err.message : "The registry could not be verified.",
+            });
           }
         }
-      });
-
+      );
+    }, 250);
     return () => {
-      cancelled = true;
+      current = false;
+      window.clearTimeout(timer);
     };
-  }, [networkId, rpcUrl]);
+  }, [activeNetwork, registryPkgPath, registryRevision]);
 
-  const handleScanLive = async (targetPath: string) => {
-    const trimmed = targetPath.trim();
-    if (!trimmed) return;
-    const seq = ++scanSeqRef.current;
-    setQuery(trimmed);
-    setLoading(true);
-    setError(null);
-    setGpaoNotice(null);
+  useEffect(() => () => publishScope?.abort(), [publishScope]);
+
+  const performLiveScan = useCallback(async (targetPath: string, seq: number) => {
     try {
-      const res = await scanOnyxRealm(trimmed, {
-        network: networkId,
-        rpcUrl,
-        expandRemoteGraph: true,
-        maxDepth: 2,
-      });
-      if (scanSeqRef.current !== seq) return;
-      setReport(res);
-      setDataSource("live");
-      setActiveTab("graph");
+      const { report, status } = await scanLiveReport(targetPath, activeNetwork);
+      if (seq !== scanSeq.current) return;
+      setStatus(status);
+      setView({ source: "live", report });
     } catch (err) {
-      if (scanSeqRef.current !== seq) return;
-      const normalized = trimmed
-        .replace(/^https?:\/\/[^/]+\//, "")
-        .replace(/^\/+/, "")
-        .replace(/\/+$/, "");
-      const fullPkg =
-        normalized.startsWith("r/") || normalized.startsWith("p/")
-          ? `gno.land/${normalized}`
-          : normalized;
-
-      const fallback = await buildCommittedOnyxFallback(fullPkg, rpcUrl);
-      if (scanSeqRef.current !== seq) return;
-      if (fallback) {
-        setReport(fallback);
-        setDataSource("live");
-        setActiveTab("graph");
-        setGpaoNotice(
-          `Pending GPAS approval on ${activeNetwork.name} (${activeNetwork.id}) — showing verified source snapshot`
-        );
-      } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : `Failed to query ${activeNetwork.name} RPC`
-        );
+      if (seq !== scanSeq.current) return;
+      setError(err instanceof Error ? err.message : "RPC could not verify this package.");
+      try {
+        const preview = await buildCommittedOnyxFallback(targetPath, activeNetwork.id);
+        if (seq === scanSeq.current) {
+          setView(preview ? { source: "snapshot", report: preview } : null);
+        }
+      } catch {
+        if (seq === scanSeq.current) setView(null);
       }
     } finally {
-      if (scanSeqRef.current === seq) setLoading(false);
+      if (seq === scanSeq.current) setLoading(false);
+    }
+  }, [activeNetwork]);
+
+  useEffect(() => {
+    void performLiveScan(EARLY_REALM_PKG, ++scanSeq.current);
+    return () => {
+      // Every new network mounts a fresh workbench. Reject also the old instance's pending work.
+      ++scanSeq.current;
+    };
+  }, [performLiveScan]);
+
+  const handleScanLive = (input: string) => {
+    const path = packagePathForNetwork(input, activeNetwork);
+    const seq = ++scanSeq.current;
+    closeAttest();
+    setView(null);
+    setStatus(null);
+    if (!path) {
+      setError("Enter a package path or a gnoweb URL for the selected network.");
+      setLoading(false);
+      return;
+    }
+    setQuery(path);
+    setError(null);
+    setActiveTab("graph");
+    setLoading(true);
+    void performLiveScan(path, seq);
+  };
+
+  const handleLoadSample = async (key: "realmscope" | "vulnerable") => {
+    if (key === "realmscope" && !onyx) return;
+    const sample = BUILTIN_SAMPLES[key];
+    const seq = ++scanSeq.current;
+    closeAttest();
+    setView(null);
+    setStatus(null);
+    setQuery(sample.pkgPath);
+    setError(null);
+    setLoading(true);
+    try {
+      const report = await analyzeRealmFiles(sample.pkgPath, sample.files, {
+        renderOutput: sample.renderOutput,
+        expandRemoteGraph: false,
+        chainId: key === "vulnerable" ? "local-demo" : "onyx-1",
+      });
+      if (seq !== scanSeq.current) return;
+      setView({ source: "sample", report });
+      setActiveTab(key === "vulnerable" ? "audit" : "graph");
+    } catch {
+      if (seq === scanSeq.current) setError("Unable to load the local sample.");
+    } finally {
+      if (seq === scanSeq.current) setLoading(false);
     }
   };
 
-  const handleLoadSample = async (key: keyof typeof BUILTIN_SAMPLES) => {
-    const sample = BUILTIN_SAMPLES[key];
-    const seq = ++scanSeqRef.current;
-    setQuery(sample.pkgPath);
-    setError(null);
-    setGpaoNotice(null);
-    setLoading(true);
-    try {
-      const res = await analyzeRealmFiles(sample.pkgPath, sample.files, {
-        rpcUrl,
-        renderOutput: sample.renderOutput,
-        expandRemoteGraph: false,
-      });
-      if (scanSeqRef.current !== seq) return;
-      setReport(res);
-      setDataSource("sample");
-      if (key === "vulnerable") setActiveTab("audit");
-    } finally {
-      if (scanSeqRef.current === seq) setLoading(false);
-    }
+  const switchNetwork = (next: GnoNetworkId) => {
+    if (next === networkId) return;
+    ++scanSeq.current;
+    closeAttest();
+    onNetworkChange(next);
   };
+
+  const report = view?.report ?? null;
+  const liveVerified =
+    !loading && view?.source === "live" && report?.chainId === networkId &&
+    report.rpcUrl === activeNetwork.rpcUrl;
+  const canPublish = liveVerified && registryVerified &&
+    packagePathForNetwork(query, activeNetwork) === report?.pkgPath;
+  const provenanceLabel = liveVerified
+    ? "Live RPC verified · " + networkId
+    : view
+      ? "Sample preview · " + (view.report.chainId === "onyx-1" ? "onyx-1" : "local demo")
+      : loading
+        ? "Checking live RPC"
+        : "Unverified";
+  const registryLabel = !registryPkgPath?.startsWith("gno.land/r/")
+    ? "Unverified: enter a registry realm path for " + networkId + "."
+    : registryVerified
+      ? "Registry verified on " + networkId
+      : registryResult
+        ? "Registry unverified on " + networkId + ": " + registryResult.error
+        : "Checking registry on " + networkId + "...";
 
   const mcpSnippet = JSON.stringify(
     {
@@ -222,7 +265,9 @@ export default function App() {
     2
   );
 
-  const gnowebRealmUrl = `${gnowebUrl}/${report.pkgPath.replace(/^gno\.land\//, "")}`;
+  const gnowebRealmUrl = liveVerified && report
+    ? gnowebUrl + "/" + report.pkgPath.replace(/^gno\.land\//, "")
+    : null;
   const livePresets =
     networkId === "gnoland-1" ? LIVE_MAINNET_PRESETS : LIVE_ONYX_PRESETS;
 
@@ -270,7 +315,8 @@ export default function App() {
               <button
                 type="button"
                 data-testid="net-switch-onyx"
-                onClick={() => setNetworkId("onyx-1")}
+                aria-pressed={onyx}
+                onClick={() => switchNetwork("onyx-1")}
                 className={`px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
                   networkId === "onyx-1"
                     ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold"
@@ -283,7 +329,8 @@ export default function App() {
               <button
                 type="button"
                 data-testid="net-switch-mainnet"
-                onClick={() => setNetworkId("gnoland-1")}
+                aria-pressed={!onyx}
+                onClick={() => switchNetwork("gnoland-1")}
                 className={`px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
                   networkId === "gnoland-1"
                     ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold"
@@ -301,22 +348,10 @@ export default function App() {
             >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  dataSource === "live"
-                    ? "bg-emerald-400 animate-pulse"
-                    : "bg-sky-400"
+                  liveVerified ? "bg-emerald-400 animate-pulse" : "bg-slate-500"
                 }`}
               />
-              <span className="text-slate-300">
-                {dataSource === "live"
-                  ? networkId === "gnoland-1"
-                    ? "Live Mainnet RPC"
-                    : "Live Onyx RPC"
-                  : dataSource === "sample"
-                    ? "Local Sample"
-                    : networkId === "gnoland-1"
-                      ? "Syncing Mainnet"
-                      : "Onyx Snapshot"}
-              </span>
+              <span className="text-slate-300">{provenanceLabel}</span>
               {status && (
                 <span className="font-mono text-emerald-300">
                   #{status.latestBlockHeight}
@@ -325,9 +360,13 @@ export default function App() {
             </div>
 
             <button
-              onClick={() => setShowAttest(true)}
+              onClick={() => {
+                if (canPublish && !publishScope) setPublishScope(new AbortController());
+              }}
+              disabled={!canPublish}
+              aria-describedby="publish-readiness"
               data-testid="open-attest-btn"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition shadow-lg shadow-emerald-500/15 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition shadow-lg shadow-emerald-500/15 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <UploadCloud className="w-4 h-4" />
               <span>Publish Audit On-Chain</span>
@@ -350,8 +389,12 @@ export default function App() {
               <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
+                aria-label="Package path to audit"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  closeAttest();
+                  setQuery(e.target.value);
+                }}
                 placeholder={`Enter any Gno.land ${activeNetwork.name} realm path, e.g. gno.land/r/sys/users`}
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500/70 focus:outline-none text-xs sm:text-sm font-mono text-slate-100 placeholder:text-slate-600"
               />
@@ -390,13 +433,15 @@ export default function App() {
             ))}
             <span className="text-slate-700 mx-0.5">|</span>
             <span className="text-slate-500 font-medium">Instant Demos:</span>
-            <button
-              onClick={() => handleLoadSample("realmscope")}
-              data-testid="sample-realmscope"
-              className="px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition cursor-pointer"
-            >
-              RealmScope (Real Contract · Grade A)
-            </button>
+            {onyx && (
+              <button
+                onClick={() => handleLoadSample("realmscope")}
+                data-testid="sample-realmscope"
+                className="px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition cursor-pointer"
+              >
+                RealmScope (Onyx sample)
+              </button>
+            )}
             <button
               onClick={() => handleLoadSample("vulnerable")}
               data-testid="sample-vulnerable"
@@ -406,35 +451,65 @@ export default function App() {
             </button>
           </div>
 
-          {gpaoNotice && (
-            <div
-              data-testid="gpao-pending-banner"
-              className="mt-2 px-3 py-1.5 rounded-lg bg-amber-950/45 border border-amber-500/45 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2"
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span
+              role="status"
+              data-testid="report-provenance"
+              className={liveVerified ? "text-emerald-300" : "text-amber-200"}
             >
-              <span className="font-mono flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                {gpaoNotice}
-              </span>
-              <a
-                href={`${gnowebUrl}/u/${ONYX_NAMESPACE}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-amber-300 hover:text-amber-100 underline font-mono inline-flex items-center gap-1"
-              >
-                <span>Verify on {gnowebUrl.replace(/^https?:\/\//, "")}</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          )}
-
+              {provenanceLabel}
+            </span>
+            <span id="publish-readiness" className="text-slate-400">
+              {canPublish
+                ? "Ready to review on-chain publishing"
+                : "Publishing requires a live audit for the entered package and a verified registry on this network."}
+            </span>
+          </div>
           {error && (
-            <div className="mt-2 px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-800/70 text-xs text-rose-200 font-mono">
-              RPC Error: {error}
+            <div role="status" className="mt-2 px-3 py-1.5 rounded-lg bg-amber-950/50 border border-amber-800/70 text-xs text-amber-200">
+              Unverified live source: {error}
             </div>
           )}
+          <details className="mt-2 text-xs text-slate-400">
+            <summary className="cursor-pointer" data-testid="registry-status">{registryLabel}</summary>
+            <label htmlFor="registry-path" className="mt-2 block">Target Registry Realm Path ({networkId})</label>
+            <div className="mt-1 flex gap-2">
+              <input
+                id="registry-path"
+                value={registryInput}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  closeAttest();
+                  if (packagePathForNetwork(next, activeNetwork) !== registryPkgPath) {
+                    setRegistryCheck(null);
+                  }
+                  onRegistryChange(next);
+                }}
+                placeholder={activeNetwork.defaultRegistryPkgPath}
+                className="min-w-0 flex-1 px-3 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-emerald-200"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  closeAttest();
+                  setRegistryCheck(null);
+                  setRegistryRevision((revision) => revision + 1);
+                }}
+                disabled={!registryPkgPath?.startsWith("gno.land/r/")}
+                className="rounded-lg bg-slate-800 px-3 text-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                Recheck registry
+              </button>
+            </div>
+          </details>
         </section>
 
-        {/* Compact KPI + 1:1 On-Chain SVG Badge Strip */}
+        {!report && (
+          <p className="py-5 text-center text-sm text-slate-400">
+            {loading ? "Waiting for live Gno source." : "No report available for this package on this network."}
+          </p>
+        )}
+        {report && (
         <section className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-3 rounded-xl border border-slate-800/90 bg-[#0B0F19]/90 p-3 flex items-center justify-between">
             <div>
@@ -468,15 +543,17 @@ export default function App() {
                 <Flame className="w-3.5 h-3.5 text-rose-400" />
                 <span>Blast Surface &amp; SHA-256</span>
               </span>
-              <a
-                href={gnowebRealmUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300"
-              >
-                <span>gnoweb</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
+              {gnowebRealmUrl && (
+                <a
+                  href={gnowebRealmUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300"
+                >
+                  <span>gnoweb</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
             <div className="flex items-baseline gap-2 mt-0.5">
               <span className="font-mono text-lg font-bold text-white">
@@ -504,13 +581,12 @@ export default function App() {
               blastTier={report.blastSummary.rootBlastTier}
               blastScore={report.blastSummary.rootBlastScore}
               depCount={report.blastSummary.totalDependencies}
-              registryPkgPath={registryPkgPath}
-              networkLabel={
-                networkId === "gnoland-1" ? "Mainnet Verified" : "Onyx Verified"
-              }
+              registryPkgPath={canPublish ? registryPkgPath : null}
+              networkLabel={liveVerified ? "Live RPC verified" : "Sample preview"}
             />
           </div>
         </section>
+        )}
 
         {/* Hero Workbench Tabs (Graph is default #1 view right above the fold!) */}
         <section className="space-y-2.5">
@@ -524,15 +600,15 @@ export default function App() {
                 },
                 {
                   id: "audit",
-                  label: `Security Audit & Source (${report.findings.length})`,
+                  label: `Security Audit & Source (${report?.findings.length ?? 0})`,
                   icon: Code2,
                 },
                 { id: "gnoweb", label: "gnoweb Render Preview", icon: Eye },
                 { id: "mcp", label: "MCP / gnomcp Agent", icon: Bot },
               ] as const
-            ).map((tab) => {
+            ).filter((tab) => report || tab.id === "mcp").map((tab) => {
               const Icon = tab.icon;
-              const active = activeTab === tab.id;
+              const active = (report ? activeTab : "mcp") === tab.id;
               return (
                 <button
                   key={tab.id}
@@ -551,32 +627,34 @@ export default function App() {
             })}
           </div>
 
-          {activeTab === "graph" && (
+          {report && activeTab === "graph" && (
             <DependencyGraphView
               graph={report.graph}
               onScanNode={(p) => handleScanLive(p)}
             />
           )}
 
-          {activeTab === "audit" && (
+          {report && activeTab === "audit" && (
             <SourceInspector files={report.files} findings={report.findings} />
           )}
 
-          {activeTab === "gnoweb" && (
+          {report && activeTab === "gnoweb" && (
             <div className="rounded-xl border border-slate-800/90 bg-[#0B0F19]/90 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-800/80 bg-slate-950/60 flex items-center justify-between text-xs">
                 <span className="font-mono text-slate-300">
-                  vm/qrender → {report.pkgPath}:
+                  {liveVerified ? "vm/qrender" : "Sample render (not live)"} → {report.pkgPath}:
                 </span>
-                <a
-                  href={gnowebRealmUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sky-400 hover:text-sky-300 flex items-center gap-1"
-                >
-                  <span>Open on {gnowebUrl}</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                {gnowebRealmUrl && (
+                  <a
+                    href={gnowebRealmUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sky-400 hover:text-sky-300 flex items-center gap-1"
+                  >
+                    <span>Open on {gnowebUrl}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
               <pre className="p-5 font-mono text-xs text-slate-200 whitespace-pre-wrap leading-relaxed max-h-[500px] overflow-auto">
                 {report.renderOutput ||
@@ -585,7 +663,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === "mcp" && (
+          {(activeTab === "mcp" || !report) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-xl border border-slate-800/90 bg-[#0B0F19]/90 p-5 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -657,13 +735,13 @@ export default function App() {
         <span className="font-mono">gnoland-1</span>) · Open Source MIT
       </footer>
 
-      {showAttest && (
+      {publishScope && canPublish && report && registryPkgPath && (
         <AttestModal
           report={report}
           network={activeNetwork}
           registryPkgPath={registryPkgPath}
-          onChangeRegistryPkgPath={setRegistryPkgPath}
-          onClose={() => setShowAttest(false)}
+          signal={publishScope.signal}
+          onClose={closeAttest}
         />
       )}
     </div>

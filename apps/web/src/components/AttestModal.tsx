@@ -35,6 +35,7 @@ declare global {
   interface Window {
     adena?: {
       AddEstablish: (name: string) => Promise<unknown>;
+      GetAccount?: () => Promise<{ status?: string; data?: { chainId?: string; address?: string } }>;
       DoContract: (req: unknown) => Promise<{
         status?: string;
         message?: string;
@@ -48,7 +49,7 @@ interface Props {
   report: AuditReport;
   network: GnoNetworkConfig;
   registryPkgPath: string;
-  onChangeRegistryPkgPath: (path: string) => void;
+  signal: AbortSignal;
   onClose: () => void;
 }
 
@@ -56,7 +57,7 @@ export function AttestModal({
   report,
   network,
   registryPkgPath,
-  onChangeRegistryPkgPath,
+  signal,
   onClose,
 }: Props) {
   const [copied, setCopied] = useState(false);
@@ -70,11 +71,8 @@ export function AttestModal({
   const shortHash = report.summary.sourceHash.slice(0, 16);
   const summaryText = `Grade ${report.summary.grade} (${report.summary.score}/100) · Blast ${report.blastSummary.rootBlastTier} (${blastScore}%)`;
 
-  const effectiveRegistry =
-    registryPkgPath.trim() || network.defaultRegistryPkgPath;
-
   const txlink = buildAuditTxLink({
-    registryPkgPath: effectiveRegistry,
+    registryPkgPath: registryPkgPath,
     targetPkgPath: report.pkgPath,
     sourceHash: shortHash,
     score: report.summary.score,
@@ -88,7 +86,7 @@ export function AttestModal({
   const gnowebTxUrl = `${network.gnowebUrl}${txlink}`;
 
   const gnokeyCmd = `gnokey maketx call <YOUR_KEY_NAME> \\
-  --pkgpath "${effectiveRegistry}" \\
+  --pkgpath "${registryPkgPath}" \\
   --func "SubmitAudit" \\
   --args "${report.pkgPath}" \\
   --args "${shortHash}" \\
@@ -102,6 +100,7 @@ export function AttestModal({
   --chainid ${network.id} --remote "${network.rpcUrl}" --broadcast`;
 
   const handleCopy = async () => {
+    if (signal.aborted) return;
     try {
       await navigator.clipboard.writeText(gnokeyCmd);
     } catch {
@@ -112,7 +111,9 @@ export function AttestModal({
   };
 
   const handleAdenaSign = async () => {
-    if (!window.adena) {
+    if (signal.aborted || signing) return;
+    const adena = window.adena;
+    if (!adena) {
       setAdenaStatus(
         "Adena Wallet extension not detected. Install Adena or use the GnoConnect TxLink / gnokey CLI command below."
       );
@@ -121,15 +122,23 @@ export function AttestModal({
     try {
       setSigning(true);
       setAdenaStatus("Requesting Adena Wallet connection...");
-      await window.adena.AddEstablish("RealmScope");
-      const res = await window.adena.DoContract({
+      await adena.AddEstablish("RealmScope");
+      if (signal.aborted) return;
+      const account = await adena.GetAccount?.();
+      if (signal.aborted) return;
+      if (account?.status !== "success" || account.data?.chainId !== network.id || !account.data.address) {
+        setAdenaStatus("Switch Adena to " + network.id + " and retry, or use the network-specific link or CLI.");
+        return;
+      }
+      const res = await adena.DoContract({
+        networkInfo: { chainId: network.id, rpcUrl: network.rpcUrl },
         messages: [
           {
             type: "/vm.m_call",
             value: {
-              caller: "",
+              caller: account.data.address,
               send: "",
-              pkg_path: effectiveRegistry,
+              pkg_path: registryPkgPath,
               func: "SubmitAudit",
               args: [
                 report.pkgPath,
@@ -187,20 +196,16 @@ export function AttestModal({
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Editable Target Registry Realm Path */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-400">
-              Target Registry Realm Path ({network.id})
-            </label>
-            <input
-              type="text"
-              value={registryPkgPath}
-              onChange={(e) => onChangeRegistryPkgPath(e.target.value)}
-              placeholder={network.defaultRegistryPkgPath}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500/70 focus:outline-none text-xs font-mono text-emerald-200"
-            />
+            <div className="text-xs font-medium text-slate-400">
+              Verified Registry Realm Path ({network.id})
+            </div>
+            <div className="break-all rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-emerald-200">
+              {registryPkgPath}
+            </div>
           </div>
 
+          <p className="break-all text-xs text-slate-300">Audit target: {report.pkgPath}</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
             <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
               <div className="text-slate-500">Grade / Score</div>
@@ -245,6 +250,9 @@ export function AttestModal({
             </button>
             <a
               href={gnowebTxUrl}
+              onClick={(event) => {
+                if (signal.aborted) event.preventDefault();
+              }}
               target="_blank"
               rel="noreferrer"
               className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition"
